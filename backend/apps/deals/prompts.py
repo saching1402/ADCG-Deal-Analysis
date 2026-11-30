@@ -813,9 +813,11 @@ Finish with ONE fenced ```json block:
  Prior fund net IRR, Prior fund TVPI, Prior fund DPI, Loss ratio],
  "ev": "<target fund size>", "multiple": "<latest mature fund net TVPI>", "leverage": "<latest mature fund DPI>",
  "one_liner": "<≤ 20 words: who the manager is and what it does>", "sponsor": "<the fund manager>",
- "deals": [ONLY if the TRACK-RECORD ANALYTICS block says no schedule could be parsed: every deal you can read from the
-   fact sheets — {"name", "fund", "sector", "lead", "entry": "YYYY-MM-DD", "exit": "YYYY-MM-DD|null", "invested",
-   "realized", "unrealized", "moic", "irr"} — numbers as given; otherwise []],
+ "deals": [EVERY deal in the track record — {"name": "<exactly as in the deal schedule>", "fund", "sector", "lead",
+   "region", "entry": "YYYY-MM-DD", "exit": "YYYY-MM-DD|null", "invested", "realized", "unrealized", "moic", "irr"}.
+   The descriptive fields (fund, sector, deal lead, region, dates) ALWAYS — from the PPM, case studies, deal pages and
+   fact sheets — because the app joins them onto the parsed schedule, which often lacks them; null when not stated.
+   The money fields ONLY when the TRACK-RECORD ANALYTICS block says no schedule could be parsed (numbers as given)],
  "funds": [{"fund", "vintage", "size", "gross_irr", "net_irr", "gross_moic", "net_tvpi", "dpi",
    "quartile": "<the manager's own claim, verbatim, or ''>"}],
  "benchmarks": [ONE per fund — the vintage-year thresholds for its peer group: {"fund": "<as in funds>", "vintage": n,

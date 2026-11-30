@@ -173,6 +173,34 @@ OPS_NUM = ('ent_rev', 'ent_ebitda', 'ent_mult', 'ent_netdebt', 'cur_rev', 'cur_e
 OPS_TXT = ('sourcing', 'seller', 'hq', 'desc')
 
 
+def _row_dict(r, m: dict) -> dict:
+    g = lambda f: r[m[f]] if f in m and m[f] < len(r) else None
+    d = {'name': str(g('name') or '').strip()[:120]}
+    for k in ('fund', 'sector', 'lead', 'region', 'status'):
+        if k in m:
+            d[k] = str(g(k) or '').strip()[:60]
+    for k in ('entry', 'exit'):
+        if k in m:
+            d[k] = _date(g(k))
+    for k in ('invested', 'realized', 'unrealized', 'total', 'moic', 'ev'):
+        if k in m:
+            d[k] = _num(g(k))
+    if 'irr' in m:
+        d['irr'] = _pct(g('irr'))
+    for k in OPS_NUM:
+        if k in m:
+            d[k] = _pct(g(k)) if k in ('own_entry', 'own_cur') else _num(g(k))
+    for k in OPS_TXT:
+        if k in m:
+            d[k] = str(g(k) or '').strip()[:400 if k == 'desc' else 80]
+    return d
+
+
+def _skip(name: str) -> bool:
+    return (not name or name.lower() in ('none', 'nan') or bool(SKIP_ROW.match(name))
+            or bool(re.search(r'\b(sub-?)?totals?\b\s*$', name, re.I)))
+
+
 def _deal_table(rows) -> list[dict]:
     best = None
     for hi, r in enumerate(rows[:40]):
@@ -186,33 +214,116 @@ def _deal_table(rows) -> list[dict]:
     _, hi, m = best
     out, blank = [], 0
     for r in rows[hi + 1:]:
-        name = str(r[m['name']] if m['name'] < len(r) else '' or '').strip() if m['name'] < len(r) else ''
+        name = str(r[m['name']] if m['name'] < len(r) and r[m['name']] is not None else '').strip()
         if not name or name.lower() == 'none':
             blank += 1
             if blank > 3 and out:
                 break
             continue
         blank = 0
-        if SKIP_ROW.match(name):
+        if _skip(name):
             continue
-        g = lambda f: r[m[f]] if f in m and m[f] < len(r) else None
-        inv = _num(g('invested'))
-        if not inv or inv <= 0:
+        d = _row_dict(r, m)
+        if not d.get('invested') or d['invested'] <= 0:
             continue
-        d = {'name': name[:120], 'fund': str(g('fund') or '').strip()[:60], 'sector': str(g('sector') or '').strip()[:60],
-             'lead': str(g('lead') or '').strip()[:60], 'region': str(g('region') or '').strip()[:40],
-             'entry': _date(g('entry')), 'exit': _date(g('exit')), 'invested': inv,
-             'realized': _num(g('realized')), 'unrealized': _num(g('unrealized')), 'total': _num(g('total')),
-             'moic': _num(g('moic')), 'irr': _pct(g('irr')), 'ev': _num(g('ev')),
-             'status': str(g('status') or '').strip()[:30]}
-        for k in OPS_NUM:
-            if k in m:
-                d[k] = _pct(g(k)) if k in ('own_entry', 'own_cur') else _num(g(k))
-        for k in OPS_TXT:
-            if k in m:
-                d[k] = str(g(k) or '').strip()[:400 if k == 'desc' else 80]
+        for k in ('fund', 'sector', 'lead', 'region', 'status'):
+            d.setdefault(k, '')
+        for k in ('entry', 'exit', 'realized', 'unrealized', 'total', 'moic', 'irr', 'ev'):
+            d.setdefault(k, None)
         out.append(d)
     return out
+
+
+ATTR = ('fund', 'sector', 'lead', 'region', 'entry', 'exit', 'status', *OPS_NUM, *OPS_TXT)
+
+
+def _attr_table(rows) -> list[dict]:
+    """Any table with a company column and ≥ 2 descriptive columns (fund, sector, deal lead, dates, operating metrics…) —
+    used to fill in what the deal schedule leaves out (portfolio overview, company profiles, operating read-through)."""
+    for hi, r in enumerate(rows[:40]):
+        m = _map_header(r, SYN)
+        if 'name' in m and len(set(m) & set(ATTR)) >= 2:
+            out = []
+            for rr in rows[hi + 1:hi + 600]:
+                name = str(rr[m['name']] if m['name'] < len(rr) and rr[m['name']] is not None else '').strip()
+                if _skip(name):
+                    continue
+                out.append(_row_dict(rr, m))
+            if out:
+                return out
+    return []
+
+
+_SUFFIX = re.compile(r'\b(inc|llc|l\.?p|ltd|limited|corp|corporation|co|company|holdings?|group|the|plc|gmbh|s\.?a|b\.?v)\b\.?', re.I)
+
+
+def nkey(name) -> str:
+    """Company name key for joining tables: case, punctuation and legal suffixes ignored."""
+    s = _SUFFIX.sub(' ', str(name or '').lower())
+    return re.sub(r'[^a-z0-9]+', '', s)
+
+
+def _blank(v) -> bool:
+    return v is None or (isinstance(v, str) and (not v.strip() or v.strip() in ('—', '-', 'n/a', 'N/A')))
+
+
+def enrich(deals: list[dict], extra: list[dict], fields=ATTR) -> int:
+    """Fill EMPTY descriptive fields of each deal from other tables / the model's extraction, joined by company name.
+    Never overwrites a value and never touches the money columns. Returns the number of fields filled."""
+    idx = {}
+    for e in extra or []:
+        if isinstance(e, dict) and (k := nkey(e.get('name') or e.get('company'))):
+            idx.setdefault(k, []).append(e)
+    n = 0
+    for d in deals:
+        for e in idx.get(nkey(d.get('name')), []):
+            for f in fields:
+                v = e.get(f)
+                if f in ('entry', 'exit') and isinstance(v, str):
+                    v = _date(v)
+                if not _blank(v) and _blank(d.get(f)):
+                    d[f] = v.strip()[:400] if isinstance(v, str) else v
+                    n += 1
+    return n
+
+
+def from_map(pm: list[dict]) -> list[dict]:
+    """Portfolio-map rows (integrate JSON / stored analytics) → attribute rows: fund, theme, description."""
+    return [{'name': m.get('company'), 'fund': m.get('fund'), 'theme': m.get('theme'), 'playbook': m.get('playbook'),
+             'desc': m.get('description')} for m in pm or [] if isinstance(m, dict) and m.get('company')]
+
+
+GENERIC_SHEET = re.compile(r'^(sheet\d*|deals?|portfolio|track ?record|schedule|data|summary|investments?|all|master|output|input|tr)$', re.I)
+
+
+def _union(tables: list[tuple[str, list[dict]]]) -> tuple[list[dict], str]:
+    """Deal schedules split across sheets (one per fund) are combined; a sheet that repeats another's deals only fills
+    gaps. When several sheets are combined and a deal has no fund column, the sheet's name is its fund."""
+    tables = sorted([t for t in tables if t[1]], key=lambda t: -len(t[1]))
+    if not tables:
+        return [], ''
+    used = [tables[0]]
+    deals = [dict(d) for d in tables[0][1]]
+    keys = {nkey(d['name']) for d in deals}
+    for title, t in tables[1:]:
+        tk = [nkey(d['name']) for d in t]
+        if sum(k in keys for k in tk) >= 0.6 * len(tk):
+            enrich(deals, t)
+            continue
+        used.append((title, t))
+        new = [dict(d) for d in t if nkey(d['name']) not in keys]
+        for d in new:
+            d['_sheet'] = title
+        deals += new
+        keys |= {nkey(d['name']) for d in new}
+    if len(used) > 1:
+        for d in deals:
+            d.setdefault('_sheet', tables[0][0])
+            if _blank(d.get('fund')) and not GENERIC_SHEET.match(d['_sheet'].strip()):
+                d['fund'] = d['_sheet'].strip()[:60]
+    for d in deals:
+        d.pop('_sheet', None)
+    return deals, ' + '.join(t for t, _ in used)
 
 
 def _fund_table(rows) -> list[dict]:
@@ -279,28 +390,28 @@ def read_workbook(data: bytes) -> dict:
     import openpyxl
     wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     sheets = [(ws.title, _rows(ws)) for ws in wb.worksheets]
-    deals, src = [], ''
-    for title, rows in sheets:
-        t = _deal_table(rows)
-        if len(t) > len(deals):
-            deals, src = t, title
+    deals, src = _union([(title, _deal_table(rows)) for title, rows in sheets])
     funds = next((f for _, rows in sheets if (f := _fund_table(rows))), [])
+    attrs = [a for _, rows in sheets for a in _attr_table(rows)]
+    if deals:
+        enrich(deals, attrs)
     cfs = {}
     if deals:
         names = {d['name'] for d in deals}
         for title, rows in sheets:
-            if title == src:
+            if title in src.split(' + '):
                 continue
             cfs = _cashflows(rows, names)
             if cfs:
                 break
-    return {'deals': deals, 'funds': funds, 'cashflows': cfs, 'sheet': src}
+    return {'deals': deals, 'funds': funds, 'cashflows': cfs, 'sheet': src, 'attrs': attrs}
 
 
 def from_files(files) -> dict | None:
-    """Best workbook in the data room (most deals parsed)."""
+    """Best workbook in the data room (most deals parsed); descriptive columns in the OTHER workbooks (portfolio
+    overview, operating metrics, company profiles) fill what its schedule leaves out."""
     from .extract import SHEETS, SHEETS_CONVERT, ext_of, soffice_convert
-    best = None
+    best, attrs = None, []
     for f in files:
         ext = ext_of(f.name)
         if ext not in SHEETS:
@@ -313,12 +424,14 @@ def from_files(files) -> dict | None:
             r = read_workbook(data)
         except Exception:  # noqa: BLE001 — a workbook we can't parse is simply skipped
             continue
+        attrs += r['attrs'] + r['deals']
         if r['deals'] and (not best or len(r['deals']) > len(best['deals'])):
             best = {**r, 'file': f.name}
+    if best:
+        enrich(best['deals'], attrs)
     return best
 
 
-# ── maths ────────────────────────────────────────────────────────────────────
 def xirr(flows: list[tuple[dt.date, float]]) -> float | None:
     flows = sorted((d, a) for d, a in flows if a)
     if len(flows) < 2 or not any(a < 0 for _, a in flows) or not any(a > 0 for _, a in flows):
@@ -454,6 +567,8 @@ def compute(src: dict, as_of: dt.date | None = None) -> dict:
     """Analytics from {'deals', 'funds', 'cashflows'}; deals may come from a workbook or from the integrate JSON."""
     as_of = as_of or dt.date.today()
     cfs = src.get('cashflows') or {}
+    fvint = {nkey(f.get('fund')): int(_num(f.get('vintage'))) for f in src.get('funds') or []
+             if isinstance(f, dict) and _num(f.get('vintage')) and 1980 < _num(f.get('vintage')) < 2100}
     deals = []
     for d in src.get('deals') or []:
         d = dict(d)
@@ -476,7 +591,7 @@ def compute(src: dict, as_of: dt.date | None = None) -> dict:
         if d['irr_c'] is None and d.get('irr') is None:
             d['irr_c'] = xirr(_synth_flows(d))
         d['irr_best'] = d['irr_c'] if d['irr_c'] is not None else d.get('irr')
-        d['vintage'] = d['entry'].year if d.get('entry') else None
+        d['vintage'] = d['entry'].year if d.get('entry') else fvint.get(nkey(d.get('fund')))
         d['_flows'] = flows or _synth_flows(d)
         _operating(d, as_of)
         deals.append(d)
@@ -1164,6 +1279,44 @@ def theme_block(a: dict) -> str:
     return ('<!--thm--><div class="fa fa-thm">' + _fig(svg_bars(rows, unit='%', ref=None), 'Deployment by investment theme', f'{len(th)} themes across {len(pm)} holdings', ref)
             + _fig(svg_bars(rrows, unit='%', ref=None), 'Revenue recurrence mix', 'share of capital by how recurring each holding\'s revenue is', ref) + '</div><!--/thm-->')
 
+
+
+VERSION = 2
+KEEP = ('funds', 'quartiles', 'map', 'themes', 'manager', 'team', 'checks')
+
+
+def recompute(src: dict | None, a: dict, extra: list[dict] | None = None) -> dict:
+    """Analytics rebuilt from the parsed workbook (or the stored deals), with the descriptive gaps filled from the
+    model's extraction and the portfolio map; the fund table, quartiles and qualitative layers are kept."""
+    a = a or {}
+    if src and src.get('deals'):
+        src = {**src, 'deals': [dict(d) for d in src['deals']]}
+    elif a.get('deals'):
+        src = {'deals': [dict(d) for d in a['deals']], 'source': a.get('source', ''), 'sheet': a.get('sheet', '')}
+    else:
+        return a
+    src['funds'] = src.get('funds') or a.get('funds') or []
+    enrich(src['deals'], (extra or []) + from_map(a.get('map')), fields=ATTR + ('theme', 'playbook'))
+    for d in src['deals']:                      # a portfolio theme stands in for a missing sector
+        if _blank(d.get('sector')) and not _blank(d.get('theme')):
+            d['sector'] = d['theme']
+    out = dumps(compute(src))
+    out.update({k: a[k] for k in KEEP if a.get(k)})
+    out['v'] = VERSION
+    return out
+
+
+def refresh(a: dict, files) -> dict:
+    """Stored analytics from before v2 (single sheet, no enrichment) → re-read the workbooks locally (free) and rebuild."""
+    if not a or a.get('v') == VERSION:
+        return a
+    try:
+        src = from_files(files)
+    except Exception:  # noqa: BLE001
+        src = None
+    if src and len(src['deals']) < len(a.get('deals') or []):
+        src = None
+    return recompute(src, a)
 
 
 def dumps(a: dict) -> dict:

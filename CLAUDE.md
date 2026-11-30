@@ -292,7 +292,18 @@ description — `OPS_NUM`/`OPS_TXT`, all optional) → per deal growth / margins
 capital lost realised vs unrealised, realised MOIC, median deal, hold, write-offs, share of capital; `value_creation`
 (aggregate revenue vs EBITDA growth, margins, median entry vs current multiple, expansion/contraction, add-ons),
 `deployment` (vintage × fund), `lead_concentration`. Multiples use MEDIANS. Realised deals without an exit date are dated by
-hold. The run returns `portfolio_map` / `themes` / `manager_profile` / `team` / `background_checks` → `fa.qualitative` →
+hold. ANALYTICS v2 (deal lead, 30-Nov-26 — Gemspring dashboard showed blanks): `read_workbook` COMBINES deal
+schedules split across sheets (`_union`; fund = sheet name when several are combined; '… Total' rows skipped) and joins
+any table with a company column + descriptive columns (`_attr_table`: portfolio overview, operating metrics) across ALL
+workbooks by `nkey` (case/punctuation/legal suffixes ignored) — `enrich` fills only EMPTY descriptive fields, never money.
+FUND_INTEGRATE_TASK `deals` now ALWAYS carries fund / sector / lead / region / dates (money only when no schedule
+parsed); `fa.recompute(src, analytics, meta.deals)` joins them + the portfolio map (theme stands in for a missing sector,
+description, playbook); a deal with no date takes its fund's vintage from the fund table. `analytics.v` = `fa.VERSION`;
+the dashboard view rebuilds older analytics from the workbooks (`fa.refresh`, local, free) on first open. Dashboard
+quality rules: IBM Plex Sans (tabular figures) + Source Serif 4 loaded from Google Fonts, amounts scaled to millions,
+filters / columns / tabs shown only when the data exists, fund cards = deal funds ∪ fund table (net IRR/TVPI/DPI + Q pill),
+quartiles rendered natively (`quartiles()` — KPI strip, table with Q pills and thresholds, band charts), company drawer =
+returns tiles + deal profile + entry/current. The run returns `portfolio_map` / `themes` / `manager_profile` / `team` / `background_checks` → `fa.qualitative` →
 `Deal.analytics` (map, themes, manager, team, checks). Dashboard = `framework/fund_dashboard.html` (template filled by
 `fa.dashboard_html`; JS recomputes everything from the deals with filters fund / sector / lead / vintage / status /
 realised-only; 8 KPIs; tabs Fund overview (fund cards, quartiles, MOIC strip by fund, deployment by vintage, MOIC vs

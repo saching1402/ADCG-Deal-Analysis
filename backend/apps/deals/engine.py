@@ -497,6 +497,14 @@ def stage_integrate(job: AnalysisJob, files) -> None:
     part = re.sub(r'```json.*?```', '', text, flags=re.S).strip()
     deal.research = independent + INTEGRATION_HEAD + part
     refresh_headline(job, deal, meta)
+    if fund and deal.analytics:   # fill fund / sector / lead / dates the workbook leaves out (never the money columns)
+        before = sum(1 for d in deal.analytics.get('deals') or [] for k in ('fund', 'sector', 'lead', 'entry') if d.get(k))
+        deal.analytics = fa.recompute(src, dict(deal.analytics, map=fa.qualitative(meta).get('map') or [],
+                                                funds=deal.analytics.get('funds') or meta.get('funds') or []),
+                                      [x for x in meta.get('deals') or [] if isinstance(x, dict)])
+        after = sum(1 for d in deal.analytics.get('deals') or [] for k in ('fund', 'sector', 'lead', 'entry') if d.get(k))
+        if after > before:
+            note(job, f'Track record: {after - before} missing fund / sector / deal-lead / date fields filled from the other materials')
     if fund and not deal.analytics and meta.get('deals'):   # no parsable workbook: compute from the extracted schedule
         deal.analytics = fa.dumps(fa.compute({'deals': meta['deals'], 'funds': meta.get('funds') or [],
                                               'source': 'the deal schedule in the data room (extracted)'}))
@@ -876,10 +884,9 @@ def stage_update(job: AnalysisJob) -> None:
                   'changes': [c for c in meta.get('changes') or [] if isinstance(c, dict)][:40],
                   'answered': [str(x)[:200] for x in meta.get('answered') or []][:20]}
     if track == 'fund' and any(Path(f.name).suffix.lower().lstrip('.') in extract.SHEETS for f in new):
-        a = fa.compute(fa.from_files(list(deal.files.filter(status='digested'))))
-        if a:                                              # a new track-record workbook → recompute the app's analytics
-            old = deal.analytics or {}
-            deal.analytics = dict(fa.dumps(a), **{k: old[k] for k in ('funds', 'quartiles', 'map', 'themes', 'manager', 'team', 'checks') if k in old})
+        src = fa.from_files(list(deal.files.filter(status='digested')))
+        if src:                                            # a new track-record workbook → recompute the app's analytics
+            deal.analytics = fa.recompute(src, deal.analytics or {})
             job.result['analytics_changed'] = True
             note(job, 'Track-record analytics recomputed from the new workbook')
     deal.save()

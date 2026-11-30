@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap" rel="stylesheet">
 <style>
 :root{--paper:#f6f4ee;--panel:#fff;--ink:#1a1c1a;--muted:#6b6b66;--faint:#9b9a93;--line:#e4dfd2;--line2:#efebe1;
   --navy:#0f2347;--gold:#b38728;--gold-l:#f5edda;--green:#1d7a47;--green-l:#e7f2ea;--red:#7a2230;--red-l:#f6e7e9;--blue:#2453a6;
   --shadow:0 1px 2px rgba(15,35,71,.04),0 6px 20px rgba(15,35,71,.05)}
 *{box-sizing:border-box}html,body{margin:0;background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans',Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-.mono,.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.mono,.num{font-family:'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.005em}
 .wrap{max-width:1260px;margin:0 auto;padding:0 26px}
 .mast{border-bottom:1px solid var(--line);background:linear-gradient(180deg,#fbfaf6,#f6f4ee)}
 .mast-in{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:22px 0 16px}
 .eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:6px}
-h1{font-family:Georgia,'Times New Roman',serif;font-weight:500;font-size:29px;margin:0;line-height:1.08;color:var(--navy)}
+h1{font-family:'Source Serif 4',Georgia,serif;font-weight:500;font-size:29px;margin:0;line-height:1.08;color:var(--navy)}
 h1 .thin{color:var(--muted);font-weight:400}
-.mast-meta{text-align:right;font-size:12px;color:var(--muted);line-height:1.7}.mast-meta .big{font-family:Georgia,serif;font-size:22px;color:var(--ink)}
+.mast-meta{text-align:right;font-size:12px;color:var(--muted);line-height:1.7}.mast-meta .big{font-family:'Source Serif 4',Georgia,serif;font-size:22px;color:var(--ink)}
 .filters{position:sticky;top:0;z-index:40;background:rgba(246,244,238,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .filters-in{display:flex;align-items:center;gap:16px;padding:10px 0;flex-wrap:wrap}
 .fg{display:flex;align-items:center;gap:7px}.fl{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);font-weight:600}
@@ -28,34 +30,34 @@ select{font:inherit;font-size:12.5px;background:#fff;border:1px solid var(--line
 .reset{margin-left:auto;font:inherit;font-size:12px;color:var(--muted);border:1px solid var(--line);background:#fff;border-radius:4px;padding:6px 12px;cursor:pointer}
 .kpis{display:grid;grid-template-columns:repeat(8,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:20px 0 6px}
 .kpi{background:#fff;padding:12px 13px 13px}.kpi .l{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600;min-height:24px;line-height:1.25}
-.kpi .v{font-family:'IBM Plex Mono',monospace;font-size:21px;margin-top:5px}.kpi .s{font-size:10.5px;color:var(--faint);margin-top:2px}
+.kpi .v{font-family:'IBM Plex Sans',sans-serif;font-variant-numeric:tabular-nums;font-weight:500;font-size:21px;margin-top:5px}.kpi .s{font-size:10.5px;color:var(--faint);margin-top:2px}
 .kpi .v.good{color:var(--green)}.kpi .v.warn{color:var(--red)}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:18px 0 0;flex-wrap:wrap}
 .tab{font-size:13px;font-weight:500;color:var(--muted);padding:11px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
-.tab b{font-family:'IBM Plex Mono';font-size:10px;color:var(--faint);margin-right:7px;font-weight:500}
+.tab b{font-family:'IBM Plex Sans';font-variant-numeric:tabular-nums;font-size:10px;color:var(--faint);margin-right:7px;font-weight:500}
 .tab.on{color:var(--navy);border-bottom-color:var(--gold)}.tab.on b{color:var(--gold)}
 .panel{display:none;padding:24px 0 56px}.panel.on{display:block}
 .sh{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 14px}
-.sh h2{font-family:Georgia,serif;font-weight:500;font-size:21px;margin:0;color:var(--navy)}.sh p{margin:4px 0 0;font-size:12.5px;color:var(--muted);max-width:680px;line-height:1.5}
+.sh h2{font-family:'Source Serif 4',Georgia,serif;font-weight:500;font-size:21px;margin:0;color:var(--navy)}.sh p{margin:4px 0 0;font-size:12.5px;color:var(--muted);max-width:680px;line-height:1.5}
 .card{background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
-.card-h{padding:13px 17px 11px;border-bottom:1px solid var(--line2)}.card-h h3{font-family:Georgia,serif;font-weight:500;font-size:15px;margin:0}
+.card-h{padding:13px 17px 11px;border-bottom:1px solid var(--line2)}.card-h h3{font-family:'Source Serif 4',Georgia,serif;font-weight:500;font-size:15px;margin:0}
 .card-h .sub{font-size:11.5px;color:var(--muted);margin-top:2px}.card-b{padding:14px 17px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:18px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .fc{background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
 .fc-top{display:flex;align-items:center;gap:9px;padding:13px 16px;border-bottom:1px solid var(--line2)}
-.fc-top h3{font-family:Georgia,serif;font-size:17px;margin:0}.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
-.fc-vint{margin-left:auto;font-family:'IBM Plex Mono';font-size:11px;color:var(--muted)}
+.fc-top h3{font-family:'Source Serif 4',Georgia,serif;font-size:17px;margin:0}.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.fc-vint{margin-left:auto;font-family:'IBM Plex Sans';font-variant-numeric:tabular-nums;font-size:11px;color:var(--muted)}
 .fc-rows{padding:4px 16px 12px}.fc-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line2);font-size:12px}
-.fc-row:last-child{border-bottom:0}.fc-row .v{font-family:'IBM Plex Mono';font-size:13.5px}
+.fc-row:last-child{border-bottom:0}.fc-row .v{font-family:'IBM Plex Sans';font-variant-numeric:tabular-nums;font-size:13.5px}
 table.t{width:100%;border-collapse:collapse}
 table.t th{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:8px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;cursor:default}
 table.t th.l,table.t td.l{text-align:left}table.t td{padding:8px 9px;border-bottom:1px solid var(--line2);font-size:12.5px;text-align:right;white-space:nowrap}
 table.t.sort th{cursor:pointer}table.t.sort th:hover{color:var(--navy)}
 table.t tr.row{cursor:pointer}table.t tr.row:hover td{background:#f9f6ee}
-.drawer td{background:#fbf8f1;padding:0;text-align:left;white-space:normal}.drawin{text-align:left}.drawin{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:22px;padding:14px 18px}
-.drawin h4{font-family:Georgia,serif;font-weight:500;font-size:14px;margin:0 0 3px}.drawin .desc{font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:8px;white-space:normal}
+.drawer td{background:#fbf8f1;padding:0;text-align:left;white-space:normal}.drawin{text-align:left}.drawin{display:grid;grid-template-columns:repeat(var(--dc,3),minmax(0,1fr));gap:24px;padding:16px 20px}
+.drawin h4{font-family:'Source Serif 4',Georgia,serif;font-weight:500;font-size:14px;margin:0 0 3px}.drawin .desc{font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:8px;white-space:normal}
 .mt{width:100%;border-collapse:collapse}.mt td{padding:4px 0;border-bottom:1px solid var(--line2);font-size:12px;text-align:left;white-space:normal}
-.mt td:first-child{text-align:left}.mt td:last-child{text-align:right;font-family:'IBM Plex Mono'}.mt .hd{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--gold);font-weight:600}
+.mt td:first-child{text-align:left}.mt td:last-child{text-align:right;font-family:'IBM Plex Sans'}.mt .hd{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--gold);font-weight:600}
 .tag{display:inline-block;font-size:10.5px;padding:2px 7px;border-radius:3px;font-weight:500}
 .tag.g{background:var(--green-l);color:var(--green)}.tag.b{background:var(--gold-l);color:#8a6412}.tag.r{background:var(--red-l);color:var(--red)}.tag.n{background:#eef0f1;color:var(--muted)}
 .best{color:#8a6412;font-weight:600}.bad{color:var(--red);font-weight:600}
@@ -66,9 +68,27 @@ table.t tr.row{cursor:pointer}table.t tr.row:hover td{background:#f9f6ee}
 svg.c{width:100%;height:auto;display:block;overflow:visible}.ax{font-size:10px;fill:var(--muted);font-family:'IBM Plex Sans',sans-serif}
 .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:var(--muted)}.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
 #tip{position:fixed;z-index:99;pointer-events:none;background:var(--navy);color:#fff;border-radius:5px;padding:8px 11px;font-size:11.5px;line-height:1.5;opacity:0;transition:opacity .12s;max-width:260px}
-#tip .tt{font-family:'IBM Plex Mono';font-weight:600;margin-bottom:2px}#tip .tr{display:flex;justify-content:space-between;gap:14px}
+#tip .tt{font-family:'IBM Plex Sans';font-variant-numeric:tabular-nums;font-weight:600;margin-bottom:2px}#tip .tr{display:flex;justify-content:space-between;gap:14px}
 .qp{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:9px;color:#fff;margin-left:4px}
-.q1{background:#1d7a47}.q2{background:#8fb35a}.q3{background:#d99a2b}.q4{background:#7a2230}
+.q1{background:#1d7a47}.q2{background:#7ea34a}.q3{background:#d99a2b}.q4{background:#7a2230}
+.qk{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line2);border:1px solid var(--line2);border-radius:6px;overflow:hidden;margin-bottom:14px}
+.qk div{background:#fcfbf8;padding:10px 14px}.qk span{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.qk b{display:block;font-size:20px;font-weight:500;margin-top:4px;color:var(--navy);font-variant-numeric:tabular-nums}.qk b.s{font-size:14px;line-height:1.35;margin-top:6px}
+table.qt{width:100%;border-collapse:collapse}table.qt th{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:bottom}
+table.qt td{padding:10px;border-bottom:1px solid var(--line2);font-size:12.5px;vertical-align:top}table.qt tr:last-child td{border-bottom:0}
+table.qt .mv{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;font-variant-numeric:tabular-nums}
+table.qt .th{font-size:10.5px;color:var(--faint);margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.qp{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;color:#fff;letter-spacing:.02em;line-height:1.3}
+.ck{display:inline-block;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:3px;margin-top:4px}
+.ck.confirmed{background:var(--green-l);color:var(--green)}.ck.better{background:#e8f0e0;color:#4d7a2a}.ck.overstated{background:var(--red-l);color:var(--red)}
+.early{display:inline-block;font-size:10px;color:var(--muted);background:#eef0f1;border-radius:3px;padding:1px 6px;margin-top:4px}
+.bm{font-size:11.5px;color:var(--muted);line-height:1.45}.qlegend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:4px 0 10px}
+.qlegend i{display:inline-block;width:14px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.empty{font-size:12.5px;color:var(--muted);padding:18px;text-align:center;background:#fcfbf8;border:1px dashed var(--line);border-radius:6px}
+.drawin .blk{min-width:0}.drawin .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line2);border:1px solid var(--line2);border-radius:5px;overflow:hidden;margin-top:8px}
+.drawin .kv div{background:#fff;padding:7px 10px}.drawin .kv span{display:block;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.drawin .kv b{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+table.t td b{font-weight:600}
 /* portfolio map */
 .mapbar{display:flex;height:30px;border-radius:4px;overflow:hidden;border:1px solid var(--line);margin:6px 0 4px}
 .mapbar .seg{cursor:pointer;display:block;line-height:30px;text-align:center;color:#fff;font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;min-width:0;transition:opacity .15s}
@@ -77,9 +97,9 @@ svg.c{width:100%;height:auto;display:block;overflow:visible}.ax{font-size:10px;f
 .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .search{font:inherit;font-size:13px;padding:7px 11px;border:1px solid var(--line);border-radius:4px;width:280px}
 .theme{margin-top:26px}.theme-h{display:flex;gap:14px;align-items:flex-start;margin-bottom:12px}
-.theme-rule{width:4px;align-self:stretch;border-radius:2px}.theme-name{font-family:Georgia,serif;font-size:19px;color:var(--navy)}
+.theme-rule{width:4px;align-self:stretch;border-radius:2px}.theme-name{font-family:'Source Serif 4',Georgia,serif;font-size:19px;color:var(--navy)}
 .theme-idx{font-size:10px;letter-spacing:.14em;color:var(--faint);font-weight:600}.theme-thesis{font-size:12.5px;color:var(--muted);line-height:1.5;max-width:760px;margin-top:3px}
-.theme-count{margin-left:auto;text-align:right;font-size:11.5px;color:var(--muted);white-space:nowrap}.theme-count b{font-size:18px;color:var(--ink);font-family:'IBM Plex Mono'}
+.theme-count{margin-left:auto;text-align:right;font-size:11.5px;color:var(--muted);white-space:nowrap}.theme-count b{font-size:18px;color:var(--ink);font-family:'IBM Plex Sans'}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .mc{background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);display:flex;flex-direction:column}
 .mc-top{padding:13px 15px 10px;border-bottom:1px solid var(--line2)}.mc-name{font-weight:600;font-size:14.5px}
@@ -92,7 +112,7 @@ svg.c{width:100%;height:auto;display:block;overflow:visible}.ax{font-size:10px;f
 /* manager */
 .mgr{display:grid;grid-template-columns:1.25fr 1fr;gap:26px}.mgr p{font-size:13px;line-height:1.6;margin:0 0 10px}
 .stats{display:grid;grid-template-columns:repeat(var(--sc,3),1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.stats div{background:#fff;padding:10px 12px}.stats .n{font-family:Georgia,serif;font-size:20px;color:var(--navy)}.stats .l{font-size:11px;color:var(--muted)}
+.stats div{background:#fff;padding:10px 12px}.stats .n{font-family:'Source Serif 4',Georgia,serif;font-size:20px;color:var(--navy)}.stats .l{font-size:11px;color:var(--muted)}
 .sub-h{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);font-weight:600;margin:16px 0 7px}
 .tl{display:flex;flex-wrap:wrap;gap:6px}.tl span{font-size:11.5px;background:#fff;border:1px solid var(--line);border-radius:3px;padding:3px 8px}
 .phil{margin:0;padding-left:18px;font-size:12.5px;line-height:1.6}
@@ -131,10 +151,17 @@ svg.c{width:100%;height:auto;display:block;overflow:visible}.ax{font-size:10px;f
 const A = /*__A__*/{};
 const Q = /*__Q__*/{};
 const META = /*__META__*/{};
-const DEALS = (A.deals || []).map((d, i) => ({...d, _i: i, fund: d.fund || '—', sector: d.sector || '—', lead: d.lead || '—'}));
-const FUNDS = [...new Set(DEALS.map(d => d.fund))];
+const blank = v => v == null || v === '' || v === '—';
+const DEALS = (A.deals || []).map((d, i) => ({...d, _i: i, fund: blank(d.fund) ? '—' : d.fund, sector: blank(d.sector) ? '—' : d.sector, lead: blank(d.lead) ? '—' : d.lead}));
+const FTAB = (A.funds || []).filter(f => f && f.fund);
+const fkey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const FUNDS = [...new Set([...DEALS.map(d => d.fund).filter(f => f !== '—'), ...FTAB.map(f => f.fund)])];
+if (DEALS.some(d => d.fund === '—')) FUNDS.push('—');
+const NOFUND = !DEALS.some(d => d.fund !== '—');
+const FLABEL = f => f === '—' ? (NOFUND ? 'All deals in the schedule' : 'Fund not stated') : f;
+const BIG = Math.max(0, ...DEALS.map(d => d.invested || 0)) > 1e5, UNIT = BIG ? 1e6 : 1, UL = BIG ? 'm' : '';
 const PAL = ['#0f2347', '#b38728', '#2453a6', '#1d7a47', '#8a6412', '#5b6678', '#7a2230', '#3d7f8f'];
-const FCOL = Object.fromEntries(FUNDS.map((f, i) => [f, PAL[i % PAL.length]]));
+const FCOL = Object.fromEntries(FUNDS.map((f, i) => [f, f === '—' ? '#9b9a93' : PAL[i % PAL.length]]));
 const HAS = k => DEALS.some(d => d[k] !== null && d[k] !== undefined && d[k] !== '');
 const OPS = HAS('ent_ebitda') || HAS('cur_ev') || HAS('rev_growth');
 const MAP = (Q.map || []).filter(m => m && m.company);
@@ -142,7 +169,7 @@ const MGR = Q.manager || null, TEAM = Q.team || [], CHECKS = Q.checks || [];
 
 /* ---------- formatting ---------- */
 const nf = (v, d = 0) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
-const money = v => v == null || isNaN(v) ? '—' : nf(v, v < 100 ? 1 : 0);
+const money = v => v == null || isNaN(v) ? '—' : nf(v / UNIT, Math.abs(v / UNIT) < 100 ? 1 : 0);
 const mx = v => v == null || isNaN(v) ? '—' : nf(v, 2) + '×';
 const pc = (v, d = 0) => v == null || isNaN(v) ? '—' : nf(v * 100, d) + '%';
 const pcs = (v, d = 0) => v == null || isNaN(v) ? '—' : (v >= 0 ? '+' : '') + nf(v * 100, d) + '%';
@@ -189,7 +216,7 @@ function agg(rows) {
 
 /* ---------- filters ---------- */
 const S = {fund: '', sector: '', lead: '', vintage: '', status: '', real: false};
-const sortC = {key: 'entry', dir: 1}, sortL = {sectors: 'moic', leads: 'moic'};
+const sortC = {key: HAS('entry') ? 'entry' : 'invested', dir: HAS('entry') ? 1 : -1}, sortL = {sectors: 'moic', leads: 'moic'};
 function rows() {
   return DEALS.filter(r => (!S.fund || r.fund === S.fund) && (!S.sector || r.sector === S.sector) && (!S.lead || r.lead === S.lead)
     && (!S.vintage || String(r.vintage) === S.vintage) && (!S.status || (S.status === 'Realised' ? r.realised : !r.realised)) && (!S.real || r.realised));
@@ -199,9 +226,10 @@ function sel(id, label, opts) {
 }
 function initFilters() {
   const uniq = k => [...new Set(DEALS.map(d => d[k]).filter(x => x && x !== '—'))].sort();
-  let h = sel('f-fund', 'Fund', FUNDS.filter(f => f !== '—')) + sel('f-sector', 'Sector', uniq('sector'));
-  if (HAS('lead')) h += sel('f-lead', 'Lead', uniq('lead'));
-  h += sel('f-vintage', 'Vintage', [...new Set(DEALS.map(d => d.vintage).filter(Boolean))].sort().map(String));
+  const dfunds = uniq('fund'), vint = [...new Set(DEALS.map(d => d.vintage).filter(Boolean))].sort().map(String);
+  let h = (dfunds.length > 1 ? sel('f-fund', 'Fund', dfunds) : '') + (uniq('sector').length > 1 ? sel('f-sector', 'Sector', uniq('sector')) : '');
+  if (uniq('lead').length > 1) h += sel('f-lead', 'Lead', uniq('lead'));
+  if (vint.length > 1) h += sel('f-vintage', 'Vintage', vint);
   h += sel('f-status', 'Status', ['Realised', 'Unrealised']);
   h += `<div class="toggle" id="t-real"><span class="switch"></span>Realised only</div><button class="reset" id="reset">Reset</button>`;
   document.getElementById('filters').innerHTML = h;
@@ -216,18 +244,19 @@ function initFilters() {
 function header() {
   const span = DEALS.map(d => d.vintage).filter(Boolean);
   document.getElementById('h-title').innerHTML = `${esc(META.name || 'Fund manager')} <span class="thin">— ${esc(FUNDS.filter(f => f !== '—').join(' · ') || 'track record')}</span>`;
+  document.title = `${META.name || 'Fund manager'} — track-record dashboard`;
   document.getElementById('h-meta').innerHTML = `<div><span class="big">${DEALS.length}</span> investments${span.length ? ` · <span class="mono">${Math.min(...span)}–${Math.max(...span)}</span>` : ''}</div>`
     + `<div>${esc((MGR && MGR.strategy_short) || META.strategy || '')}</div><div>As of ${esc(A.as_of || '')} · source: ${esc(A.source || A.sheet || 'deal schedule')}</div>`;
 }
 function kpis() {
   const r = rows(), a = agg(r);
-  document.getElementById('shown').textContent = `Showing ${r.length} of ${DEALS.length} investments · every figure recalculates with the filters · amounts in the workbook's currency (m)`;
-  const c = [['Investments', a.n, r.length < DEALS.length ? `of ${DEALS.length}` : `${FUNDS.length} fund(s)`],
-    ['Equity invested', money(a.inv), 'capital invested'],
+  document.getElementById('shown').textContent = `Showing ${r.length} of ${DEALS.length} investments · every figure recalculates with the filters · amounts in ${BIG ? 'millions of ' : ''}the workbook's currency`;
+  const c = [['Investments', a.n, r.length < DEALS.length ? `of ${DEALS.length}` : `${FUNDS.filter(f => f !== '—').length || 1} fund(s)`],
+    ['Equity invested', money(a.inv) + (UL ? `<small style="font-size:13px;color:var(--faint)"> ${UL}</small>` : ''), 'capital invested'],
     ['Gross MOIC', mx(a.moic), `median deal ${mx(a.med)}`, a.moic >= 2 ? 'good' : a.moic < 1 ? 'warn' : ''],
     ['Gross IRR', pc(a.irr), A.cashflows ? 'pooled · cash flows' : 'pooled · dated flows'],
     ['Realised MOIC', mx(a.rmoic), `${a.rn} realised`],
-    ['Realisation rate', pc(a.n ? a.rn / a.n : null), `avg hold ${mo(a.hold)}`],
+    ['Realisation rate', pc(a.n ? a.rn / a.n : null), a.hold != null ? `avg hold ${mo(a.hold)}` : `${a.rn} of ${a.n} exited`],
     ['Loss ratio', pc(a.loss, 1), 'capital in deals < 1.0×', a.loss > 0.2 ? 'warn' : ''],
     ['Capital lost', pc(a.lostR + a.lostU, 1), `R ${pc(a.lostR, 1)} · U ${pc(a.lostU, 1)} · ${a.wo} write-off(s)`, (a.lostR + a.lostU) > 0.15 ? 'warn' : '']];
   document.getElementById('kpis').innerHTML = c.map(x => `<div class="kpi"><div class="l">${x[0]}</div><div class="v ${x[3] || ''}">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
@@ -240,30 +269,36 @@ function untip() { document.getElementById('tip').style.opacity = 0 }
 const TIP = (title, pairs) => `onmousemove='tip(event,${JSON.stringify(title).replace(/'/g, '&#39;')},${JSON.stringify(pairs).replace(/'/g, '&#39;')})' onmouseleave='untip()'`;
 
 /* ---------- 01 overview ---------- */
+const numv = v => v == null || v === '' ? null : (typeof v === 'number' ? v : parseFloat(String(v).replace(/[%,×x$\s]/g, '')));
+const irrv = v => { const x = numv(v); return x == null || isNaN(x) ? null : (Math.abs(x) > 1.5 || /%/.test(String(v)) ? x / 100 : x) };
 function overview() {
   const r = rows();
-  const fundT = (A.funds || []), qrows = (A.quartiles && A.quartiles.rows) || [];
-  const qOf = f => qrows.find(q => String(q.fund).toLowerCase() === String(f).toLowerCase());
-  const cards = FUNDS.filter(f => r.some(d => d.fund === f)).map(f => {
-    const fr = r.filter(d => d.fund === f), a = agg(fr), v = fr.map(d => d.vintage).filter(Boolean);
-    const ft = fundT.find(x => String(x.fund).toLowerCase() === f.toLowerCase()) || {}, q = qOf(f);
-    const row = (l, v2, st = '') => `<div class="fc-row"><span>${l}</span><span class="v" style="${st}">${v2}</span></div>`;
-    return `<div class="fc"><div class="fc-top"><span class="dot" style="background:${FCOL[f]}"></span><h3>${esc(f)}</h3><span class="fc-vint">${v.length ? Math.min(...v) + '–' + Math.max(...v) : ''}</span></div><div class="fc-rows">
-      ${row('Investments', a.n)}${row('Gross MOIC · IRR', `${mx(a.moic)} · ${pc(a.irr)}`, `color:${a.moic >= 2 ? 'var(--green)' : a.moic < 1 ? 'var(--red)' : 'inherit'}`)}
-      ${row('Median deal MOIC', mx(a.med))}${row('Realised MOIC', `${mx(a.rmoic)} <span style="color:var(--faint);font-size:11px">· ${a.rn}</span>`)}
-      ${ft.net_irr != null || ft.net_tvpi != null ? row('Net IRR · TVPI · DPI', `${ft.net_irr != null ? pc(+String(ft.net_irr).replace('%', '') > 1 ? +String(ft.net_irr).replace('%', '') / 100 : +ft.net_irr) : '—'} · ${ft.net_tvpi != null ? mx(+ft.net_tvpi) : '—'} · ${ft.dpi != null ? mx(+ft.dpi) : '—'}`) : ''}
-      ${q && q.q ? row('Vintage quartile', `<span class="qp q${q.q}">Q${q.q}</span>`) : ''}
-      ${OPS ? row('Median entry multiple', a.entM != null ? nf(a.entM, 1) + '×' : '—') : ''}${row('Avg hold', mo(a.hold))}
-      ${row('Loss ratio · capital lost', `${pc(a.loss, 0)} · ${pc(a.lostR + a.lostU, 0)}`, `color:${a.lostR + a.lostU > 0.15 ? 'var(--red)' : 'inherit'}`)}
+  const qrows = (A.quartiles && A.quartiles.rows) || [];
+  const qOf = f => qrows.find(q => fkey(q.fund) === fkey(f));
+  const ftOf = f => FTAB.find(x => fkey(x.fund) === fkey(f)) || {};
+  const row = (l, v2, st = '') => `<div class="fc-row"><span>${l}</span><span class="v" style="${st}">${v2}</span></div>`;
+  const cards = FUNDS.filter(f => r.some(d => d.fund === f) || (f !== '—' && !S.sector && !S.lead && !S.vintage && !S.status && !S.real && (!S.fund || S.fund === f))).map(f => {
+    const fr = r.filter(d => d.fund === f), a = agg(fr), ft = ftOf(f), q = qOf(f);
+    const v = fr.map(d => d.vintage).filter(Boolean), vint = ft.vintage || (v.length ? (Math.min(...v) === Math.max(...v) ? Math.min(...v) : Math.min(...v) + '–' + Math.max(...v)) : '');
+    const net = numv(ft.net_tvpi) != null || irrv(ft.net_irr) != null || numv(ft.dpi) != null;
+    return `<div class="fc"><div class="fc-top"><span class="dot" style="background:${FCOL[f]}"></span><h3>${esc(FLABEL(f))}</h3>${q && q.q ? `<span class="qp q${q.q}" style="margin-left:8px">Q${q.q}</span>` : ''}<span class="fc-vint">${esc(vint)}</span></div><div class="fc-rows">
+      ${numv(ft.size) != null ? row('Fund size', money(numv(ft.size) * (BIG && numv(ft.size) < 1e5 ? 1e6 : 1)) + (UL ? ' ' + UL : '')) : ''}
+      ${net ? row('Net IRR · TVPI · DPI', `${pc(irrv(ft.net_irr), 1)} · ${mx(numv(ft.net_tvpi))} · ${mx(numv(ft.dpi))}`) : ''}
+      ${a.n ? row('Deals in the schedule', a.n) : ''}
+      ${a.n ? row('Gross MOIC · IRR', `${mx(a.moic)} · ${pc(a.irr)}`, `color:${a.moic >= 2 ? 'var(--green)' : a.moic < 1 ? 'var(--red)' : 'inherit'}`) : (numv(ft.gross_moic) != null ? row('Gross MOIC · IRR', `${mx(numv(ft.gross_moic))} · ${pc(irrv(ft.gross_irr))}`) : '')}
+      ${a.n > 1 ? row('Median deal MOIC', mx(a.med)) : ''}${a.rn ? row('Realised MOIC', `${mx(a.rmoic)} <span style="color:var(--faint);font-size:11px">· ${a.rn} exit${a.rn > 1 ? 's' : ''}</span>`) : ''}
+      ${OPS && a.entM != null ? row('Median entry multiple', nf(a.entM, 1) + '×') : ''}${a.hold != null ? row('Avg hold', mo(a.hold)) : ''}
+      ${a.n ? row('Loss ratio · capital lost', `${pc(a.loss, 0)} · ${pc(a.lostR + a.lostU, 0)}`, `color:${a.lostR + a.lostU > 0.15 ? 'var(--red)' : 'inherit'}`) : ''}
+      ${!a.n && !NOFUND ? '<div class="fc-row" style="color:var(--faint)">No deals matched to this fund in the schedule</div>' : ''}
       </div></div>`;
   }).join('');
   const a = agg(r), e2 = A.ex_top_2, c = (A.concentration || {}).top2_share_of_gains;
   const worst = FUNDS.map(f => [f, agg(r.filter(d => d.fund === f))]).filter(x => x[1].n);
-  const lossNote = worst.map(([f, x]) => `${esc(f)} ${pc(x.lostR + x.lostU, 0)} (${x.lostR >= x.lostU ? 'mostly realised' : 'mostly unrealised marks'})`).join('; ');
+  const lossNote = worst.map(([f, x]) => `${esc(FLABEL(f))} ${pc(x.lostR + x.lostU, 0)} (${x.lostR >= x.lostU ? 'mostly realised' : 'mostly unrealised marks'})`).join('; ');
   document.getElementById('p-overview').innerHTML = `
     <div class="sh"><div><h2>Fund-by-fund overview</h2><p>Pooled (capital-weighted) gross returns by fund. Younger funds are marked near cost — read their multiples as directional.</p></div></div>
     <div class="g3">${cards}</div>
-    ${A.quartiles ? `<div class="card" style="margin-top:18px"><div class="card-h"><h3>Vintage-year quartiles</h3><div class="sub">Each fund against its own vintage for ${esc(A.quartiles.peer_group || 'the peer group')}</div></div><div class="card-b">${QBLOCK}</div></div>` : ''}
+    ${quartiles()}
     <div class="g2" style="margin-top:18px">
       <div class="card"><div class="card-h"><h3>MOIC dispersion by fund</h3><div class="sub">Each mark is one deal · gold ≥ 2.0× · red = write-off · dashed = 1.0×</div></div><div class="card-b" id="ov-strip"></div></div>
       <div class="card"><div class="card-h"><h3>Capital deployment by vintage</h3><div class="sub">Equity invested by entry year, by fund</div></div><div class="card-b" id="ov-deploy"></div></div>
@@ -272,6 +307,41 @@ function overview() {
     <div class="note"><b>How to read this:</b> pooled gross MOIC ${mx(a.moic)} against a median deal of ${mx(a.med)} — the gap measures how much a few outliers carry the record${c != null ? `; the top two deals delivered ${pc(c)} of all gains` : ''}${e2 ? `, and without them the book returns ${mx(e2.moic)}` : ''}. Capital lost: ${lossNote}. Realised losses are booked; unrealised ones turn on whether the marks recover.</div>`;
   strip(r); deploy(r); scatter(r);
 }
+function quartiles() {
+  const Qa = A.quartiles; if (!Qa || !(Qa.rows || []).length) return '';
+  const s = Qa.summary || {}, rs = Qa.rows;
+  const fm = {net_irr: v => pc(v, 1), net_tvpi: mx, dpi: mx};
+  const cell = (r, k) => { const m = (r.metrics || {})[k] || {}; if (m.value == null) return '<td><span style="color:var(--faint)">—</span></td>';
+    return `<td><div class="mv">${fm[k](m.value)}${m.q ? `<span class="qp q${m.q}">Q${m.q}</span>` : ''}</div>${m.thr ? `<div class="th">UQ ${fm[k](m.thr.uq)} · Med ${fm[k](m.thr.med)}${m.thr.lq != null ? ' · LQ ' + fm[k](m.thr.lq) : ''}</div>` : ''}</td>` };
+  const chk = {confirmed: ['confirmed', 'Confirmed'], 'better than claimed': ['better', 'Better than claimed'], overstated: ['overstated', 'Overstated']};
+  const body = rs.map(r => { const b = r.benchmark || {}, c = chk[r.claim_check];
+    return `<tr><td><b>${esc(r.fund)}</b>${r.q ? ` <span class="qp q${r.q}">Q${r.q}</span>` : ''}${r.too_early ? '<div><span class="early">Too early to judge</span></div>' : ''}</td><td class="num">${r.vintage || '—'}</td>
+      ${cell(r, 'net_irr')}${cell(r, 'net_tvpi')}${cell(r, 'dpi')}
+      <td>${r.claimed ? esc(r.claimed) : '<span style="color:var(--faint)">—</span>'}${c ? `<div><span class="ck ${c[0]}">${c[1]}</span></div>` : ''}</td>
+      <td class="bm">${b.source ? esc(b.source) : '<span style="color:var(--red)">No benchmark found</span>'}${b.as_of ? `<br>${esc(b.as_of)}` : ''}${b.origin ? `<br>${b.origin === 'web' ? 'Web source' : "Manager's materials"}` : ''}</td></tr>` }).join('');
+  const band = k => { const rr = rs.filter(r => r.metrics && r.metrics[k] && r.metrics[k].thr && r.metrics[k].value != null); if (!rr.length) return '';
+    const vals = rr.flatMap(r => [r.metrics[k].value, ...Object.values(r.metrics[k].thr).filter(x => x != null)]);
+    const lo = Math.min(0, ...vals), hi = Math.max(...vals) * 1.1 || 1, W = 560, L = 118, Rr = 92, rh = 34, T = 8, H = T + rh * rr.length + 22;
+    const X = v => L + (v - lo) / (hi - lo) * (W - L - Rr); let g = '';
+    rr.forEach((r, i) => { const m = r.metrics[k], t = m.thr, y = T + i * rh, lq = t.lq != null ? t.lq : lo;
+      g += `<text class="ax" x="${L - 10}" y="${y + 15}" text-anchor="end" style="fill:#1a1c1a;font-size:11px">${esc(String(r.fund).slice(0, 16))}${r.vintage ? ` <tspan style="fill:#9b9a93">'${String(r.vintage).slice(2)}</tspan>` : ''}</text>`
+        + `<rect x="${X(lo)}" y="${y + 5}" width="${X(lq) - X(lo)}" height="16" fill="#f3e4e6" rx="2"/><rect x="${X(lq)}" y="${y + 5}" width="${X(t.med) - X(lq)}" height="16" fill="#f7ecd2"/>`
+        + `<rect x="${X(t.med)}" y="${y + 5}" width="${X(t.uq) - X(t.med)}" height="16" fill="#e4eed9"/><rect x="${X(t.uq)}" y="${y + 5}" width="${X(hi) - X(t.uq)}" height="16" fill="#d3e8da" rx="2"/>`
+        + `<line x1="${X(t.med)}" x2="${X(t.med)}" y1="${y + 2}" y2="${y + 24}" stroke="#5b6678" stroke-width="1.2"/>`
+        + `<circle cx="${X(m.value)}" cy="${y + 13}" r="6.5" fill="${QC[m.q] || '#5b6678'}" stroke="#fff" stroke-width="2" ${TIP(r.fund, [['Value', fm[k](m.value)], ['Upper quartile', fm[k](t.uq)], ['Median', fm[k](t.med)], ['Lower quartile', fm[k](t.lq)]])}/>`
+        + `<text class="ax" x="${W - Rr + 10}" y="${y + 17}" style="fill:${QC[m.q] || '#5b6678'};font-weight:600;font-size:11.5px">${fm[k](m.value)}${m.q ? ' · Q' + m.q : ''}</text>` });
+    [lo, (lo + hi) / 2, hi].forEach(v => g += `<text class="ax" x="${X(v)}" y="${H - 4}" text-anchor="middle">${fm[k](v)}</text>`);
+    return `<svg class="c" viewBox="0 0 ${W} ${H}">${g}</svg>` };
+  const tv = band('net_tvpi'), ir = band('net_irr');
+  const gap = (s.no_benchmark || []).length ? `<div class="note" style="margin-top:12px"><b>No vintage benchmark found for:</b> ${s.no_benchmark.map(esc).join(', ')} — quartile not assessed. Ask the manager for its benchmark or obtain Cambridge / Burgiss / Preqin data.</div>` : '';
+  return `<div class="card" style="margin-top:18px"><div class="card-h"><h3>Vintage-year quartiles</h3><div class="sub">Each fund against its own vintage year${Qa.peer_group ? ' · ' + esc(Qa.peer_group) : ''} · the app places each fund; the model never assigns a quartile</div></div><div class="card-b">
+    <div class="qk"><div><span>Peer group</span><b class="s">${esc(Qa.peer_group || '—')}</b></div><div><span>Top-quartile funds</span><b>${s.top_quartile ?? 0} <small style="font-size:13px;color:var(--faint)">of ${s.rated ?? 0} rated</small></b></div>
+      <div><span>Top-half funds</span><b>${s.top_half ?? 0} <small style="font-size:13px;color:var(--faint)">of ${s.rated ?? 0}</small></b></div><div><span>Claims overstated</span><b style="color:${(s.overstated || []).length ? 'var(--red)' : 'var(--green)'}">${(s.overstated || []).length}</b></div></div>
+    <div style="overflow-x:auto"><table class="qt"><thead><tr><th>Fund</th><th>Vintage</th><th>Net IRR</th><th>Net TVPI</th><th>DPI</th><th>Manager's claim</th><th>Benchmark</th></tr></thead><tbody>${body}</tbody></table></div>
+    ${tv || ir ? `<div class="qlegend" style="margin-top:16px"><span><i style="background:#d3e8da"></i>1st quartile</span><span><i style="background:#e4eed9"></i>2nd</span><span><i style="background:#f7ecd2"></i>3rd</span><span><i style="background:#f3e4e6"></i>4th</span><span><i style="background:#5b6678;width:2px"></i>Median</span></div>
+    <div class="g2">${tv ? `<div><div class="fl" style="margin-bottom:6px">Net TVPI</div>${tv}</div>` : ''}${ir ? `<div><div class="fl" style="margin-bottom:6px">Net IRR</div>${ir}</div>` : ''}</div>` : ''}${gap}</div></div>`;
+}
+const QC = {1: '#1d7a47', 2: '#7ea34a', 3: '#d99a2b', 4: '#7a2230'};
 function strip(r) {
   const el = document.getElementById('ov-strip'), W = 560, H = 240, L = 46, B = 28, T = 12;
   const fs = FUNDS.filter(f => r.some(d => d.fund === f)), lw = (W - L) / Math.max(1, fs.length);
@@ -282,7 +352,7 @@ function strip(r) {
   g += `<line x1="${L}" x2="${W}" y1="${y(1)}" y2="${y(1)}" stroke="#c9c3b2" stroke-dasharray="3 3"/>`;
   fs.forEach((f, fi) => {
     const cx = L + lw * (fi + .5);
-    g += `<text class="ax" x="${cx}" y="${H - 8}" text-anchor="middle" style="font-weight:600">${esc(f)}</text>`;
+    g += `<text class="ax" x="${cx}" y="${H - 8}" text-anchor="middle" style="font-weight:600">${esc(fs.length === 1 && f === '—' ? 'All deals' : FLABEL(f))}</text>`;
     r.filter(d => d.fund === f).forEach((d, i) => {
       const j = ((i * 37) % 100 - 50) / 100 * lw * .55, col = d.writeoff ? '#7a2230' : d.moic_c >= 2 ? '#b38728' : FCOL[f];
       g += `<circle cx="${cx + j}" cy="${y(d.moic_c)}" r="5.5" fill="${col}" fill-opacity=".85" stroke="#fff" ${TIP(d.name, [['MOIC', mx(d.moic_c)], ['Invested', money(d.invested)], ['Sector', d.sector], ['Status', d.realised ? 'Realised' : 'Unrealised']])}/>`;
@@ -293,18 +363,18 @@ function strip(r) {
 function deploy(r) {
   const el = document.getElementById('ov-deploy'), W = 560, H = 240, L = 46, B = 30, T = 12;
   const ys = [...new Set(DEALS.map(d => d.vintage).filter(Boolean))].sort();
-  if (!ys.length) { el.innerHTML = '<div class="note">No entry dates in the schedule.</div>'; return }
+  if (!ys.length) { el.innerHTML = '<div class="empty">No entry dates or fund vintages in the schedule — deployment by year can\'t be drawn.</div>'; return }
   const tot = ys.map(yv => sum(r.filter(d => d.vintage === yv).map(d => d.invested))), mxv = Math.max(...tot, 1);
   const bw = (W - L) / ys.length, y = v => T + (H - T - B) * (1 - v / mxv);
   let g = '';
-  [0, .5, 1].forEach(f => g += `<line x1="${L}" x2="${W}" y1="${y(mxv * f)}" y2="${y(mxv * f)}" stroke="#efebe1"/><text class="ax" x="${L - 6}" y="${y(mxv * f) + 3}" text-anchor="end">${nf(mxv * f)}</text>`);
+  [0, .5, 1].forEach(f => g += `<line x1="${L}" x2="${W}" y1="${y(mxv * f)}" y2="${y(mxv * f)}" stroke="#efebe1"/><text class="ax" x="${L - 6}" y="${y(mxv * f) + 3}" text-anchor="end">${money(mxv * f)}</text>`);
   ys.forEach((yv, i) => {
     const x = L + bw * i + bw * .18, w = bw * .64; let yb = y(0);
     FUNDS.forEach(f => { const v = sum(r.filter(d => d.vintage === yv && d.fund === f).map(d => d.invested)); if (v <= 0) return;
       const h = (H - T - B) * v / mxv; g += `<rect x="${x}" y="${yb - h}" width="${w}" height="${h}" fill="${FCOL[f]}" ${TIP(yv + ' · ' + f, [['Invested', money(v)]])}/>`; yb -= h });
     g += `<text class="ax" x="${x + w / 2}" y="${H - 10}" text-anchor="middle">'${String(yv).slice(2)}</text>`;
   });
-  el.innerHTML = `<svg class="c" viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend">${FUNDS.map(f => `<span><i style="background:${FCOL[f]}"></i>${esc(f)}</span>`).join('')}</div>`;
+  el.innerHTML = `<svg class="c" viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend">${FUNDS.filter(f => r.some(d => d.fund === f)).map(f => `<span><i style="background:${FCOL[f]}"></i>${esc(FLABEL(f))}</span>`).join('')}</div>`;
 }
 function scatter(r) {
   const el = document.getElementById('ov-scatter'), W = 1100, H = 320, L = 52, B = 36, T = 14, R = 20;
@@ -314,23 +384,30 @@ function scatter(r) {
   let g = '';
   for (let i = 0; i <= ym; i += ym > 8 ? 2 : 1) g += `<line x1="${L}" x2="${W - R}" y1="${Y(i)}" y2="${Y(i)}" stroke="#efebe1"/><text class="ax" x="${L - 7}" y="${Y(i) + 3}" text-anchor="end">${i}×</text>`;
   g += `<line x1="${L}" x2="${W - R}" y1="${Y(1)}" y2="${Y(1)}" stroke="#b33" stroke-dasharray="4 3"/>`;
-  for (let i = 0; i <= 4; i++) g += `<text class="ax" x="${X(xm * i / 4)}" y="${H - B + 15}" text-anchor="middle">${nf(xm * i / 4)}</text>`;
-  g += `<text class="ax" x="${(W + L) / 2}" y="${H - 4}" text-anchor="middle">capital invested</text>`;
+  for (let i = 0; i <= 4; i++) g += `<text class="ax" x="${X(xm * i / 4)}" y="${H - B + 15}" text-anchor="middle">${money(xm * i / 4)}</text>`;
+  g += `<text class="ax" x="${(W + L) / 2}" y="${H - 4}" text-anchor="middle">capital invested${UL ? ' (' + UL + ')' : ''}</text>`;
   const top = r.slice().sort((a, b) => (b.value - b.invested) - (a.value - a.invested)).slice(0, 3).map(d => d._i);
   r.forEach(d => { const rr = 4 + 8 * Math.sqrt(d.invested / xm);
     g += `<circle cx="${X(d.invested)}" cy="${Y(d.moic_c)}" r="${rr}" fill="${d.writeoff ? '#7a2230' : FCOL[d.fund]}" fill-opacity=".7" stroke="#fff" ${TIP(d.name, [['MOIC', mx(d.moic_c)], ['Invested', money(d.invested)], ['Fund', d.fund], ['Sector', d.sector]])}/>`;
     if (top.includes(d._i)) g += `<text class="ax" x="${X(d.invested) + rr + 4}" y="${Y(d.moic_c) + 3}" style="fill:#1a1c1a">${esc(d.name.slice(0, 24))}</text>` });
-  el.innerHTML = `<svg class="c" viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend">${FUNDS.map(f => `<span><i style="background:${FCOL[f]}"></i>${esc(f)}</span>`).join('')}<span><i style="background:#7a2230"></i>Write-off</span></div>`;
+  el.innerHTML = `<svg class="c" viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend">${FUNDS.filter(f => r.some(d => d.fund === f)).map(f => `<span><i style="background:${FCOL[f]}"></i>${esc(FLABEL(f))}</span>`).join('')}<span><i style="background:#7a2230"></i>Write-off</span></div>`;
 }
 
 /* ---------- 02 companies ---------- */
-const COLS = [['name', 'Company', 'l', d => `<span class="dot" style="background:${FCOL[d.fund]};margin-right:6px"></span><b>${esc(d.name)}</b>`],
-  ['sector', 'Sector', 'l', d => esc(d.sector)], ['vintage', 'Vint.', '', d => d.vintage || '—'], ['lead', 'Lead', 'l', d => esc(d.lead)],
+const HASV = k => DEALS.some(d => !blank(d[k]));
+const val = (d, k) => blank(d[k]) ? '<span style="color:var(--faint)">—</span>' : esc(d[k]);
+const COLS = [['name', 'Company', 'l', d => `<span class="dot" style="background:${FCOL[d.fund]};margin-right:8px"></span><b>${esc(d.name)}</b>`],
+  ...(FUNDS.filter(f => f !== '—').length > 1 || HASV('fund') ? [['fund', 'Fund', 'l', d => val(d, 'fund')]] : []),
+  ...(HASV('sector') ? [['sector', 'Sector', 'l', d => val(d, 'sector')]] : []),
+  ...(HAS('vintage') ? [['vintage', 'Vintage', '', d => `<span class="num">${d.vintage || '—'}</span>`]] : []),
+  ...(HASV('lead') ? [['lead', 'Deal lead', 'l', d => val(d, 'lead')]] : []),
   ['realised', 'Status', 'l', d => d.realised ? '<span class="tag g">Realised</span>' : d.at_cost ? '<span class="tag n">At cost</span>' : '<span class="tag b">Unrealised</span>'],
-  ['invested', 'Invested', '', d => `<span class="num">${money(d.invested)}</span>`],
-  ...(OPS ? [['ent_ebitda', 'Entry EBITDA', '', d => `<span class="num">${money(d.ent_ebitda)}</span>`], ['ent_mult', 'Entry ×', '', d => `<span class="num">${d.ent_mult != null ? nf(d.ent_mult, 1) + '×' : '—'}</span>`],
-    ['cur_ev', 'Curr. EV', '', d => `<span class="num">${money(d.cur_ev)}</span>`], ['rev_growth', 'Rev Δ', '', d => `<span class="num">${pcs(d.rev_growth)}</span>`]] : []),
-  ['hold', 'Hold', '', d => `<span class="num">${mo(d.hold)}</span>`], ['irr_best', 'IRR', '', d => `<span class="num">${pc(d.irr_best, 1)}</span>`],
+  ['invested', 'Invested' + (UL ? ` (${UL})` : ''), '', d => `<span class="num">${money(d.invested)}</span>`],
+  ['value', 'Value' + (UL ? ` (${UL})` : ''), '', d => `<span class="num">${money(d.value)}</span>`],
+  ...(OPS ? [['ent_mult', 'Entry ×', '', d => `<span class="num">${d.ent_mult != null ? nf(d.ent_mult, 1) + '×' : '—'}</span>`],
+    ['rev_growth', 'Rev Δ', '', d => `<span class="num">${pcs(d.rev_growth)}</span>`]] : []),
+  ...(HAS('hold') ? [['hold', 'Hold', '', d => `<span class="num">${mo(d.hold)}</span>`]] : []),
+  ['irr_best', 'Gross IRR', '', d => `<span class="num">${pc(d.irr_best, 1)}</span>`],
   ['moic_c', 'MOIC', '', d => `<span class="num ${d.writeoff ? 'bad' : d.moic_c >= 2 ? 'best' : ''}">${mx(d.moic_c)}</span>`]];
 function companies() {
   const r = rows().slice(), s = sortC;
@@ -339,27 +416,33 @@ function companies() {
   const th = COLS.map(c => `<th class="${c[2]}" data-k="${c[0]}">${c[1]} ${s.key === c[0] ? (s.dir > 0 ? '▲' : '▼') : ''}</th>`).join('');
   const body = r.map(d => `<tr class="row" data-i="${d._i}">${COLS.map(c => `<td class="${c[2]}">${c[3](d)}</td>`).join('')}</tr>
     <tr class="drawer hidden" id="dr-${d._i}"><td colspan="${COLS.length}">${drawer(d)}</td></tr>`).join('');
-  document.getElementById('p-companies').innerHTML = `<div class="sh"><div><h2>Company-level detail</h2><p>Every underlying investment${OPS ? ' with entry and current operating metrics' : ''}. Click a row for the full record; click a header to sort.</p></div><div class="fl">${r.length} shown</div></div>
+  document.getElementById('p-companies').innerHTML = `<div class="sh"><div><h2>Company-level detail</h2><p>Every underlying investment${OPS ? ' with entry and current operating metrics' : ''}. Click a row for the full record; click a header to sort.${!HASV('sector') || !HASV('lead') || !HAS('vintage') ? ` <span style="color:var(--faint)">Not in the materials: ${[!HASV('sector') && 'sector', !HAS('vintage') && 'entry dates', !HASV('lead') && 'deal lead'].filter(Boolean).join(', ')}.</span>` : ''}</p></div><div class="fl">${r.length} shown</div></div>
     <div class="card"><div class="card-b" style="overflow-x:auto;padding:6px 10px"><table class="t sort">${'<thead><tr>' + th + '</tr></thead>'}<tbody>${body}</tbody></table></div></div>`;
   document.querySelectorAll('#p-companies th').forEach(h => h.onclick = () => { const k = h.dataset.k; if (s.key === k) s.dir *= -1; else { s.key = k; s.dir = typeof DEALS[0][k] === 'string' ? 1 : -1 } companies() });
   document.querySelectorAll('#p-companies tr.row').forEach(t => t.onclick = () => document.getElementById('dr-' + t.dataset.i).classList.toggle('hidden'));
 }
 function drawer(d) {
-  const r = (l, v) => v == null || v === '' || v === '—' ? '' : `<tr><td>${l}</td><td>${v}</td></tr>`;
-  return `<div class="drawin"><div><h4>${esc(d.name)} · ${esc(d.sector)}</h4><div class="desc">${esc(d.desc || '')}</div><table class="mt">
-    <tr><td class="hd" colspan="2">Deal profile</td></tr>${r('Fund', esc(d.fund))}${r('Deal lead', esc(d.lead))}${r('Headquarters', esc(d.hq || ''))}
-    ${r('Sourcing', esc(d.sourcing || ''))}${r('Seller', esc(d.seller || ''))}${r('Add-ons', d.addons != null ? nf(d.addons) : null)}
-    ${r('Ownership entry → current', d.own_entry != null ? pc(d.own_entry) + ' → ' + pc(d.own_cur) : null)}</table></div>
-    <div><table class="mt"><tr><td class="hd">At entry</td><td class="hd" style="text-align:right">${esc(d.entry || '')}</td></tr>
-    ${r('Invested', money(d.invested))}${r('Enterprise value', d.ev != null ? money(d.ev) : null)}${r('Revenue', d.ent_rev != null ? money(d.ent_rev) : null)}
-    ${r('EBITDA', d.ent_ebitda != null ? money(d.ent_ebitda) : null)}${r('EBITDA margin', d.ent_margin != null ? pc(d.ent_margin) : null)}
-    ${r('EV / EBITDA', d.ent_mult != null ? nf(d.ent_mult, 1) + '×' : null)}${r('Net debt', d.ent_netdebt != null ? money(d.ent_netdebt) : null)}</table></div>
-    <div><table class="mt"><tr><td class="hd">${d.realised ? 'At exit' : 'Current'}</td><td class="hd" style="text-align:right">${d.realised ? 'Realised' : 'Unrealised'}</td></tr>
-    ${r('Revenue', d.cur_rev != null ? money(d.cur_rev) + ` <span style="color:var(--faint)">${pcs(d.rev_growth)}</span>` : null)}
-    ${r('EBITDA', d.cur_ebitda != null ? money(d.cur_ebitda) + ` <span style="color:var(--faint)">${pcs(d.ebitda_growth)}</span>` : null)}
-    ${r('EBITDA margin', d.cur_margin != null ? pc(d.cur_margin) : null)}${r('Enterprise value', d.cur_ev != null ? money(d.cur_ev) : null)}
-    ${r('EV / EBITDA', d.cur_mult != null ? nf(d.cur_mult, 1) + '×' : null)}${r('Net debt', d.cur_netdebt != null ? money(d.cur_netdebt) : null)}
-    ${r('Value', money(d.value))}${r('Gross MOIC / IRR', mx(d.moic_c) + ' / ' + pc(d.irr_best, 1))}${r('Hold', mo(d.hold))}</table></div></div>`;
+  const r = (l, v) => v == null || v === '' || v === '—' || v === '— → —' ? '' : `<tr><td>${l}</td><td>${v}</td></tr>`;
+  const fundInv = sum(DEALS.filter(x => x.fund === d.fund).map(x => x.invested));
+  const kv = `<div class="kv"><div><span>Invested</span><b>${money(d.invested)}${UL ? ' ' + UL : ''}</b></div><div><span>Value</span><b>${money(d.value)}${UL ? ' ' + UL : ''}</b></div>
+    <div><span>Gross MOIC</span><b class="${d.writeoff ? 'bad' : d.moic_c >= 2 ? 'best' : ''}">${mx(d.moic_c)}</b></div><div><span>Gross IRR</span><b>${pc(d.irr_best, 1)}</b></div>
+    <div><span>Realised</span><b>${money(d.realized)}</b></div><div><span>Unrealised</span><b>${money(d.unrealized)}</b></div></div>`;
+  const prof = [r('Fund', d.fund !== '—' ? esc(d.fund) : ''), r('Sector', d.sector !== '—' ? esc(d.sector) : ''), r('Theme', esc(d.theme || '')), r('Deal lead', d.lead !== '—' ? esc(d.lead) : ''),
+    r('Entry', esc(d.entry || '')), r('Exit', esc(d.exit || '')), r('Hold', d.hold != null ? mo(d.hold) : ''), r('Region / HQ', esc([d.region, d.hq].filter(x => !blank(x)).join(' · '))),
+    r('Sourcing', esc(d.sourcing || '')), r('Seller', esc(d.seller || '')), r('Add-ons', d.addons != null ? nf(d.addons) : ''),
+    r('Ownership entry → current', d.own_entry != null ? pc(d.own_entry) + ' → ' + pc(d.own_cur) : ''),
+    r('Share of fund capital', d.fund !== '—' && fundInv ? pc(d.invested / fundInv, 1) : ''), r('Share of all capital', pc(d.invested / (sum(DEALS.map(x => x.invested)) || 1), 1))].join('');
+  const ent = [r('Enterprise value', d.ev != null ? money(d.ev) : ''), r('Revenue', d.ent_rev != null ? money(d.ent_rev) : ''), r('EBITDA', d.ent_ebitda != null ? money(d.ent_ebitda) : ''),
+    r('EBITDA margin', d.ent_margin != null ? pc(d.ent_margin) : ''), r('EV / EBITDA', d.ent_mult != null ? nf(d.ent_mult, 1) + '×' : ''), r('Net debt', d.ent_netdebt != null ? money(d.ent_netdebt) : '')].join('');
+  const cur = [r('Revenue', d.cur_rev != null ? money(d.cur_rev) + ` <span style="color:var(--faint)">${pcs(d.rev_growth)}</span>` : ''),
+    r('EBITDA', d.cur_ebitda != null ? money(d.cur_ebitda) + ` <span style="color:var(--faint)">${pcs(d.ebitda_growth)}</span>` : ''),
+    r('EBITDA margin', d.cur_margin != null ? pc(d.cur_margin) : ''), r('Enterprise value', d.cur_ev != null ? money(d.cur_ev) : ''),
+    r('EV / EBITDA', d.cur_mult != null ? nf(d.cur_mult, 1) + '×' : ''), r('Net debt', d.cur_netdebt != null ? money(d.cur_netdebt) : '')].join('');
+  const cols = [`<div class="blk"><h4>${esc(d.name)}</h4>${d.playbook ? `<div class="mc-pb">◆ ${esc(d.playbook)}</div>` : ''}<div class="desc">${esc(d.desc || '') || '<span style="color:var(--faint)">No description in the materials.</span>'}</div>${kv}</div>`,
+    prof ? `<div class="blk"><table class="mt"><tr><td class="hd" colspan="2">Deal profile</td></tr>${prof}</table></div>` : '',
+    ent || cur ? `<div class="blk">${ent ? `<table class="mt"><tr><td class="hd">At entry</td><td class="hd" style="text-align:right">${esc(d.entry || '')}</td></tr>${ent}</table>` : ''}
+      ${cur ? `<table class="mt" style="margin-top:${ent ? 12 : 0}px"><tr><td class="hd">${d.realised ? 'At exit' : 'Current'}</td><td class="hd" style="text-align:right">${d.realised ? 'Realised' : 'Unrealised'}</td></tr>${cur}</table>` : ''}</div>` : ''].filter(Boolean);
+  return `<div class="drawin" style="--dc:${cols.length}">${cols.join('')}</div>`;
 }
 
 /* ---------- 03/04 ledgers ---------- */
@@ -369,7 +452,7 @@ function ledger(panel, key, title, desc) {
   let arr = Object.entries(g).map(([k, rs]) => ({k, ...agg(rs)}));
   arr.sort((a, b) => sk === 'n' ? b.n - a.n : sk === 'exp' ? b.inv - a.inv : (b.moic ?? -9) - (a.moic ?? -9));
   const mxN = Math.max(...arr.map(a => a.n), 1), mxE = Math.max(...arr.map(a => a.inv), 1), best = Math.max(...arr.map(a => a.moic ?? -9));
-  const body = arr.map(a => `<tr><td class="l"><b>${esc(a.k)}</b></td><td style="width:140px"><div class="bar"><span style="width:${100 * a.n / mxN}%"></span></div></td><td class="num">${a.n}</td>
+  const body = arr.map(a => `<tr><td class="l"><b>${a.k === '—' ? '<span style="color:var(--faint)">Not stated</span>' : esc(a.k)}</b></td><td style="width:140px"><div class="bar"><span style="width:${100 * a.n / mxN}%"></span></div></td><td class="num">${a.n}</td>
     <td style="width:170px"><div class="bar gold"><span style="width:${100 * a.inv / mxE}%"></span></div><div class="elab">${pc(tot ? a.inv / tot : null, 1)} · ${money(a.inv)}</div></td>
     <td class="num ${a.moic === best ? 'best' : a.moic < 1 ? 'bad' : ''}">${mx(a.moic)}</td><td class="num">${mx(a.med)}</td><td class="num">${mx(a.rmoic)}</td><td class="num">${pc(a.irr)}</td>
     <td class="num">${pc(a.lostR + a.lostU, 0)}</td><td class="num ${a.wo ? 'bad' : ''}">${a.wo || '–'}</td>${OPS ? `<td class="num">${pcs(a.revG)}</td>` : ''}<td class="num">${mo(a.hold)}</td></tr>`).join('');
@@ -507,7 +590,7 @@ function manager() {
       ${(c.sources || []).length ? `<div style="font-size:11px;margin-top:3px">${c.sources.slice(0, 4).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">source ${i + 1}</a>`).join(' · ')}</div>` : ''}</td></tr>` }).join('');
   const nf2 = CHECKS.filter(c => c.verdict === 'flag').length, nn = CHECKS.filter(c => c.verdict === 'note').length;
   document.getElementById('p-manager').innerHTML = `
-    ${M.overview ? `<div class="card"><div class="card-b"><div class="mgr"><div><div class="sub-h">About the manager</div><h2 style="font-family:Georgia,serif;font-weight:500;color:var(--navy);margin:0 0 10px">${esc(M.headline || META.name || '')}</h2>
+    ${M.overview ? `<div class="card"><div class="card-b"><div class="mgr"><div><div class="sub-h">About the manager</div><h2 style="font-family:'Source Serif 4',Georgia,serif;font-weight:500;color:var(--navy);margin:0 0 10px">${esc(M.headline || META.name || '')}</h2>
       <p>${esc(M.overview)}</p>${M.strategy ? `<p>${esc(M.strategy)}</p>` : ''}${(M.philosophy || []).length ? `<div class="sub-h">How they invest</div><ul class="phil">${M.philosophy.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</div>
       <div>${stats ? `<div class="stats" style="--sc:${(M.stats || []).length % 3 === 0 ? 3 : 2}">${stats}</div>` : ''}${(M.transaction_types || []).length ? `<div class="sub-h">Transaction types</div><div class="tl">${M.transaction_types.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
       ${(M.sectors || []).length ? `<div class="sub-h">Sector focus</div><div class="tl">${M.sectors.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}${M.website ? `<div class="sub-h">Website</div><a href="${esc(M.website)}" target="_blank" rel="noopener">${esc(M.website)}</a>` : ''}</div></div></div></div>` : ''}
@@ -518,9 +601,9 @@ function manager() {
 }
 
 /* ---------- tabs ---------- */
-const TABS = [['overview', 'Fund overview', overview], ['companies', 'Companies', companies], ['sectors', 'Sectors', () => ledger('sectors', 'sector', 'Sector performance', 'Where returns and losses concentrate, weighted by the capital behind each sector.')],
-  ...(HAS('lead') ? [['leads', 'Deal leads', () => ledger('leads', 'lead', 'Deal-lead attribution', 'Returns by originating partner — and how concentrated the book is in a few people.')]] : []),
-  ['vintages', 'Vintages', vintages], ...(OPS ? [['value', 'Value creation', value]] : []), ...(MAP.length ? [['map', 'Portfolio map', portfolioMap]] : []),
+const TABS = [['overview', 'Fund overview', overview], ['companies', 'Companies', companies], ...(HASV('sector') ? [['sectors', 'Sectors', () => ledger('sectors', 'sector', 'Sector performance', 'Where returns and losses concentrate, weighted by the capital behind each sector.')]] : []),
+  ...(HASV('lead') ? [['leads', 'Deal leads', () => ledger('leads', 'lead', 'Deal-lead attribution', 'Returns by originating partner — and how concentrated the book is in a few people.')]] : []),
+  ...(HAS('vintage') ? [['vintages', 'Vintages', vintages]] : []), ...(OPS ? [['value', 'Value creation', value]] : []), ...(MAP.length ? [['map', 'Portfolio map', portfolioMap]] : []),
   ...(MGR || TEAM.length || CHECKS.length ? [['manager', 'Manager & team', manager]] : [])];
 let ACTIVE = 'overview';
 function render() { kpis(); (TABS.find(t => t[0] === ACTIVE) || TABS[0])[2]() }
@@ -530,7 +613,6 @@ function initTabs() {
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('on')); ACTIVE = t.dataset.t; document.getElementById('p-' + ACTIVE).classList.add('on'); render() });
   document.getElementById('p-overview').classList.add('on');
 }
-const QBLOCK = /*__QBLOCK__*/'';
 document.getElementById('foot').innerHTML = `Gross returns from the manager's deal schedule, computed by ADCG: pooled MOIC = total value ÷ capital invested; pooled IRR on dated deal flows${A.cashflows ? ' (cash flows from the workbook)' : ' (entry → exit, or the valuation date for unrealised deals)'}. Loss ratio = capital in deals below 1.0×; capital lost = dollars lost on sub-1.0× deals ÷ capital invested, split realised / unrealised. Deals at cost within 18 months are excluded from medians. Multiples use medians (outliers on thin EBITDA distort means). Portfolio map, manager profile and background checks are ADCG research from the data room and the web. Not investment advice.`;
 header(); initFilters(); initTabs(); render();
 </script>

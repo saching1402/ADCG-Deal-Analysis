@@ -840,3 +840,33 @@ def test_failed_run_resumes_after_risk_review(client, monkeypatch):
     assert job.status == 'done', job.error
     assert not any(l.startswith(('overview', 'research', 'risk')) for l in labels), labels
     assert any('Resuming the run' in str(x) for x in job.log)
+
+
+def test_fund_workbook_split_across_sheets_is_combined_and_enriched(tmp_path):
+    """Per-fund deal sheets are combined (fund = sheet name), totals skipped, and a portfolio-overview sheet fills
+    sector / deal lead / entry date; the fund table's vintage stands in when a deal has no date."""
+    import openpyxl
+    from apps.deals import fund_analytics as fa
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    ov = wb.create_sheet('Portfolio Overview'); ov.append(['Company', 'Sector', 'Deal Lead', 'Investment Date'])
+    for f, rows in {'Fund I': [('Alpha Inc.', 10e6, 25e6), ('Beta', 20e6, 18e6), ('Gamma', 5e6, 0)],
+                    'Fund II': [('Delta', 30e6, 60e6), ('Epsilon LLC', 15e6, 15e6), ('Zeta', 8e6, 20e6)]}.items():
+        ws = wb.create_sheet(f); ws.append(['Portfolio Company', 'Invested Capital', 'Total Value', 'Gross MOIC'])
+        for n, i, v in rows:
+            ws.append([n, i, v, v / i])
+            if n != 'Zeta':
+                ov.append([n.replace(' Inc.', '').replace(' LLC', ''), 'Software', 'A. Partner', '2019-03-01'])
+        ws.append([f + ' Total', sum(r[1] for r in rows), sum(r[2] for r in rows), 2.0])
+    ft = wb.create_sheet('Funds'); ft.append(['Fund', 'Vintage', 'Net IRR', 'Net TVPI', 'DPI'])
+    ft.append(['Fund I', 2016, 0.2, 1.8, 1.0]); ft.append(['Fund II', 2020, 0.15, 1.5, 0.3])
+    p = tmp_path / 'tr.xlsx'; wb.save(p)
+    r = fa.read_workbook(p.read_bytes())
+    assert len(r['deals']) == 6 and not any('Total' in d['name'] for d in r['deals'])
+    by = {d['name']: d for d in r['deals']}
+    assert by['Delta']['fund'] == 'Fund II' and by['Alpha Inc.']['sector'] == 'Software' and by['Epsilon LLC']['lead'] == 'A. Partner'
+    a = fa.recompute(r, {'map': [{'company': 'Zeta', 'theme': 'Vertical SaaS', 'description': 'Payroll software.'}]})
+    z = next(d for d in a['deals'] if d['name'] == 'Zeta')
+    assert z['vintage'] == 2020 and z['sector'] == 'Vertical SaaS' and z['desc'] == 'Payroll software.'
+    assert a['v'] == fa.VERSION and set(a['by_fund']) == {'Fund I', 'Fund II'}
+    html = fa.dashboard_html('Test Capital', a)
+    assert 'QBLOCK' not in html and 'function quartiles' in html
