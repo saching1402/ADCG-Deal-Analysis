@@ -29,7 +29,8 @@ SYN = {
     'entry': ['entry date', 'investment date', 'date invested', 'initial investment date', 'acquisition date',
               'date of investment', 'close date', 'entry', 'invested date', 'initial date'],
     'exit': ['exit date', 'realization date', 'realisation date', 'date exited', 'exit'],
-    'invested': ['total invested', 'invested capital', 'capital invested', 'equity invested', 'amount invested',
+    'invested': ['fund investment', 'total investment', 'investment amount', 'investment cost', 'cost basis',
+                 'total invested', 'invested capital', 'capital invested', 'equity invested', 'amount invested',
                  'invested', 'total cost', 'cost', 'equity'],
     'realized': ['realized proceeds', 'realised proceeds', 'realized value', 'realised value', 'realized', 'realised',
                  'proceeds', 'distributions'],
@@ -93,6 +94,29 @@ def _match(header: str, syns: list[str]) -> int:
     return 0
 
 
+TEXT_F = ('name', 'fund', 'sector', 'lead', 'region', 'status', 'sourcing', 'seller', 'hq', 'desc')
+NUMERIC_HDR = re.compile(r'invest|capital|cost|value|proceeds|commit|size|amount|\$|€|£|%|irr|moic|multiple|tvpi|dpi|'
+                         r'ownership|share|weight|number|#|count|date|year', re.I)
+
+
+def _is_num(v) -> bool:
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return True
+    return bool(re.fullmatch(r'\s*[-+(]?[$€£]?\s?[\d,]+(\.\d+)?\s?[%xX×)]?\s*', str(v or ''))) and bool(re.search(r'\d', str(v)))
+
+
+def _text_cols_ok(rows, hi: int, m: dict) -> dict:
+    """Drop a text field whose column actually holds numbers (a mis-read header) — fund / sector / lead must be words."""
+    body = rows[hi + 1:hi + 41]
+    for f in [f for f in m if f in TEXT_F and f != 'name']:
+        vals = [r[m[f]] for r in body if m[f] < len(r) and r[m[f]] not in (None, '')]
+        if vals and sum(_is_num(v) for v in vals) > 0.3 * len(vals):
+            m.pop(f)
+    return m
+
+
 def _map_header(cells: list, syn: dict) -> dict:
     """Column index for each field (best match, each column used once; net columns never mapped to gross fields)."""
     cand = []
@@ -102,6 +126,8 @@ def _map_header(cells: list, syn: dict) -> dict:
             continue
         for f, s in syn.items():
             sc = _match(h, s)
+            if sc and f in TEXT_F and h != f and NUMERIC_HDR.search(h):
+                continue                      # 'Fund Investment ($)', 'Sector %' are numbers, not labels
             if sc and not (f in ('irr', 'moic', 'gross_irr', 'gross_moic') and 'net' in h):
                 cand.append((sc, f, ci))
     out, used = {}, set()
@@ -178,7 +204,8 @@ def _row_dict(r, m: dict) -> dict:
     d = {'name': str(g('name') or '').strip()[:120]}
     for k in ('fund', 'sector', 'lead', 'region', 'status'):
         if k in m:
-            d[k] = str(g(k) or '').strip()[:60]
+            v = g(k)
+            d[k] = '' if _is_num(v) else str(v or '').strip()[:60]
     for k in ('entry', 'exit'):
         if k in m:
             d[k] = _date(g(k))
@@ -218,10 +245,20 @@ def clean_name(v) -> str:
 
 
 def fundish(text) -> str:
-    """A fund label ('Fund II', 'Gemspring Capital Fund I, L.P.', 'GGS I') — '' for anything else."""
-    t = re.sub(r'\s+', ' ', str(text or '')).strip(' :-–')
-    if not t or len(t) > 80 or re.search(r'\d{3,}', t) or NOT_FUND.search(t) and not re.search(r'\bfund\s+[ivx\d]', t, re.I):
+    """A fund label ('Fund II', 'Gemspring Capital Fund I, L.P.', 'GGS I') — '' for anything else. A title that only
+    CONTAINS a fund ('Fund III Schedule of Investments', 'Summary — Fund II') gives just the fund ('Fund III')."""
+    if _is_num(text):
         return ''
+    t = re.sub(r'\s+', ' ', str(text or '')).strip(' :-–')
+    if not t or len(t) > 80 or re.search(r'\d{3,}', t):
+        return ''
+    if NOT_FUND.search(t):
+        mm = re.search(r'\b((?:[A-Z][\w&.\-]*\s+){0,3}?)?fund\s+([ivx]{1,4}|\d{1,2})\b', t, re.I)
+        if not mm:
+            return ''
+        pre = (mm.group(1) or '').strip()
+        pre = '' if not pre or NOT_FUND.search(pre) else pre + ' '
+        return f'{pre}Fund {mm.group(2).upper()}'
     return t if FUNDISH.search(t) else ''
 
 
@@ -254,6 +291,7 @@ def _deal_table(rows) -> list[dict]:
     if not best:
         return []
     _, hi, m = best
+    m = _text_cols_ok(rows, hi, dict(m))
     unit = _unit(rows, hi)
     out, blank, cur_fund, cur_status, block = [], 0, '', '', []
     header_names = {_norm(rows[hi][i]) for i in m.values() if i < len(rows[hi])}
@@ -318,6 +356,8 @@ def _attr_table(rows) -> list[dict]:
     used to fill in what the deal schedule leaves out (portfolio overview, company profiles, operating read-through)."""
     for hi, r in enumerate(rows[:40]):
         m = _map_header(r, SYN)
+        if 'name' in m:
+            m = _text_cols_ok(rows, hi, m)
         if 'name' in m and len(set(m) & set(ATTR)) >= 2:
             out = []
             unit = _unit(rows, hi)
@@ -1435,7 +1475,7 @@ def theme_block(a: dict) -> str:
 
 
 
-VERSION = 3
+VERSION = 4
 KEEP = ('funds', 'quartiles', 'map', 'themes', 'manager', 'team', 'checks')
 
 
@@ -1474,8 +1514,11 @@ def recompute(src: dict | None, a: dict, extra: list[dict] | None = None, manage
         src = {'deals': [dict(d) for d in a['deals']], 'source': a.get('source', ''), 'sheet': a.get('sheet', ''),
                'checks': [c for c in a.get('data_checks') or [] if 'different unit from' in c or ' used' in c]}
         for d in src['deals']:   # an old run may have used a sheet title such as "Summary of Investments" as the fund
-            if not _blank(d.get('fund')) and not fundish(d['fund']):
-                d['fund'] = ''
+            if not _blank(d.get('fund')):
+                d['fund'] = fundish(d['fund'])
+            for k in ('sector', 'lead', 'region'):
+                if _is_num(d.get(k)):
+                    d[k] = ''
             d['name'] = clean_name(d.get('name'))
     else:
         return a

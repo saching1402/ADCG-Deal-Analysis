@@ -912,3 +912,27 @@ def test_fund_labels_from_section_rows_never_sheet_titles(tmp_path):
     old = dict(a, v=2, deals=[dict(d, fund='Summary of Investments') for d in a['deals']])     # an old stored run
     fixed = fa.recompute(None, old, manager='Gemspring Capital')
     assert not any(d['fund'] == 'Summary of Investments' for d in fixed['deals'])
+
+
+def test_fund_column_holding_numbers_and_long_sheet_titles(tmp_path):
+    """A 'Fund' header over a column of amounts is not a fund label; 'Fund III Schedule of Investments' → 'Fund III'."""
+    import openpyxl
+    from apps.deals import fund_analytics as fa
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Fund II Summary'
+    ws.append(['Company', 'Fund', 'Invested Capital', 'Total Value', 'Sector'])
+    ws.append(['Bridgeway', 60768332.24, 60768332.24, 91.3e6, 'Industrial Services'])
+    ws.append(['OPEXUS', 21068000, 21068000, 165e6, 'Software'])
+    ws.append(['Mantis', 51300000, 51300000, 1.7e6, 'Industrial Services'])
+    f3 = wb.create_sheet('Fund III Schedule of Investments')
+    f3.append(['Portfolio Company', 'Fund Investment ($)', 'Total Value'])
+    f3.append(['AMPAM', 91e6, 133e6]); f3.append(['Midland', 102e6, 117e6]); f3.append(['ClearCo', 86.4e6, 121e6])
+    ft = wb.create_sheet('Funds'); ft.append(['Fund', 'Vintage', 'Net IRR', 'Net TVPI', 'DPI'])
+    ft.append(['Fund II', 2020, 0.21, 1.74, 0.34]); ft.append(['Fund III', 2023, 0.10, 1.11, 0.01])
+    p = tmp_path / 'tr.xlsx'; wb.save(p)
+    a = fa.recompute(fa.read_workbook(p.read_bytes()), {}, manager='Gemspring Capital')
+    funds = {d['name']: d['fund'] for d in a['deals']}
+    assert funds == {'Bridgeway': 'Fund II', 'OPEXUS': 'Fund II', 'Mantis': 'Fund II',
+                     'AMPAM': 'Fund III', 'Midland': 'Fund III', 'ClearCo': 'Fund III'}, funds
+    assert abs(next(d for d in a['deals'] if d['name'] == 'AMPAM')['invested'] - 91e6) < 1
+    assert fa.fundish('Fund III Schedule of Investments') == 'Fund III' and fa.fundish(60768332.24) == ''
+    assert fa.fundish('Summary of Investments') == ''

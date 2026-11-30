@@ -308,7 +308,10 @@ tables 1,000× apart harmonised (`_rescale`); `canon_fund` maps labels onto the 
 words / initials, manager name ignored); a workbook fund that came from a sheet name loses to the materials' fund;
 `verify` → `analytics.data_checks` (unit fixes, the same company with different numbers, deals with no fund, labels not in
 the fund table, entry before vintage, stray units) → job log, `fa.brief` (model must say which figure it relied on) and a
-"Data checks" panel on the dashboard Companies tab. `fa.VERSION` 3 (older analytics rebuilt on dashboard open). Dashboard
+"Data checks" panel on the dashboard Companies tab. Text columns must hold words: a header such as "Fund Investment ($)"
+never maps to fund (`NUMERIC_HDR`), a text column that is mostly numbers is dropped (`_text_cols_ok`), numeric values never
+become labels (`_is_num`); a title that contains a fund gives just the fund ("Fund III Schedule of Investments" → "Fund III").
+`fa.VERSION` 4 (older analytics rebuilt on dashboard open). Dashboard
 quality rules: IBM Plex Sans (tabular figures) + Source Serif 4 loaded from Google Fonts, amounts scaled to millions,
 filters / columns / tabs shown only when the data exists, fund cards = deal funds ∪ fund table (net IRR/TVPI/DPI + Q pill),
 quartiles rendered natively (`quartiles()` — KPI strip, table with Q pills and thresholds, band charts), company drawer =
