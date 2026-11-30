@@ -815,6 +815,8 @@ Finish with ONE fenced ```json block:
  "one_liner": "<≤ 20 words: who the manager is and what it does>", "sponsor": "<the fund manager>",
  "deals": [EVERY deal in the track record — {"name": "<exactly as in the deal schedule>", "fund", "sector", "lead",
    "region", "entry": "YYYY-MM-DD", "exit": "YYYY-MM-DD|null", "invested", "realized", "unrealized", "moic", "irr"}.
+   "fund" = the fund that made the investment, named as in "funds" below ('Fund II', 'GGS I') — never a sheet or table
+   title such as 'Summary of Investments'; where the materials disagree, use the PPM / track-record page and say so.
    The descriptive fields (fund, sector, deal lead, region, dates) ALWAYS — from the PPM, case studies, deal pages and
    fact sheets — because the app joins them onto the parsed schedule, which often lacks them; null when not stated.
    The money fields ONLY when the TRACK-RECORD ANALYTICS block says no schedule could be parsed (numbers as given)],

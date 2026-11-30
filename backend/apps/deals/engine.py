@@ -476,7 +476,7 @@ def stage_integrate(job: AnalysisJob, files) -> None:
     if fund:   # the app computes the track record from the portfolio workbook before the model reads it
         set_stage(job, 'integrate', 'Track record — computing the deal-by-deal analytics from the portfolio workbook')
         src = fa.from_files(files)
-        deal.analytics = fa.dumps(fa.compute(src)) if src else {}
+        deal.analytics = fa.recompute(src, {}, manager=deal.sponsor or deal.name) if src else {}
         note(job, f'Track-record analytics: {len(deal.analytics.get("deals") or [])} deals from {src["file"]} / {src["sheet"]}'
              if deal.analytics else 'Track-record analytics: no deal-by-deal schedule found in the workbooks — the model will extract it')
         analytics_text = '\n\n' + fa.brief(deal.analytics)
@@ -501,7 +501,9 @@ def stage_integrate(job: AnalysisJob, files) -> None:
         before = sum(1 for d in deal.analytics.get('deals') or [] for k in ('fund', 'sector', 'lead', 'entry') if d.get(k))
         deal.analytics = fa.recompute(src, dict(deal.analytics, map=fa.qualitative(meta).get('map') or [],
                                                 funds=deal.analytics.get('funds') or meta.get('funds') or []),
-                                      [x for x in meta.get('deals') or [] if isinstance(x, dict)])
+                                      [x for x in meta.get('deals') or [] if isinstance(x, dict)], manager=deal.sponsor or deal.name)
+        for c in deal.analytics.get('data_checks') or []:
+            note(job, f'Track-record data check: {c}')
         after = sum(1 for d in deal.analytics.get('deals') or [] for k in ('fund', 'sector', 'lead', 'entry') if d.get(k))
         if after > before:
             note(job, f'Track record: {after - before} missing fund / sector / deal-lead / date fields filled from the other materials')
@@ -886,7 +888,7 @@ def stage_update(job: AnalysisJob) -> None:
     if track == 'fund' and any(Path(f.name).suffix.lower().lstrip('.') in extract.SHEETS for f in new):
         src = fa.from_files(list(deal.files.filter(status='digested')))
         if src:                                            # a new track-record workbook → recompute the app's analytics
-            deal.analytics = fa.recompute(src, deal.analytics or {})
+            deal.analytics = fa.recompute(src, deal.analytics or {}, manager=deal.sponsor or deal.name)
             job.result['analytics_changed'] = True
             note(job, 'Track-record analytics recomputed from the new workbook')
     deal.save()

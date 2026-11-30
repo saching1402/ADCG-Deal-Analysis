@@ -870,3 +870,45 @@ def test_fund_workbook_split_across_sheets_is_combined_and_enriched(tmp_path):
     assert a['v'] == fa.VERSION and set(a['by_fund']) == {'Fund I', 'Fund II'}
     html = fa.dashboard_html('Test Capital', a)
     assert 'QBLOCK' not in html and 'function quartiles' in html
+
+
+def test_fund_labels_from_section_rows_never_sheet_titles(tmp_path):
+    """Gemspring-style workbook: a 'Summary of Investments' sheet with fund section rows, footnote markers and a notes
+    row, plus a per-fund sheet in $m. Funds come from the section rows (mapped onto the fund table's names), never from
+    the sheet title; units are harmonised; inconsistencies are reported."""
+    import openpyxl
+    from apps.deals import fund_analytics as fa
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Summary of Investments'
+    ws.append(['($ in USD)']); ws.append(['Company', 'Date of Investment', 'Invested Capital', 'Realized Value', 'Unrealized Value', 'Gross MOIC', 'Gross IRR'])
+    ws.append(['Gemspring Capital Fund I, L.P.'])
+    ws.append(['Insurvia (fka Fiesta Insurance)', '2016-05-01', 40e6, 120e6, 0, 3.0, 0.4])
+    ws.append(['Outform (fka Rapid Displays)(12)', '2016-09-01', 30e6, 60e6, 0, 2.0, 0.25])
+    ws.append(['Fund I Total', None, 70e6, 180e6, 0, 2.6, 0.3])
+    ws.append(['Gemspring Capital Fund II, L.P.'])
+    ws.append(['Skyline', '2020-03-01', 30.3e6, 0, 15.1e6, 0.5, -0.12])
+    ws.append(['Wireless Vision', '2020-06-01', 50.3e6, 110e6, 0, 2.19, 0.35])
+    ws.append(['Gemspring Growth Solutions I'])
+    ws.append(['Sigga', '2022-02-01', 49e6, 0, 61.2e6, 1.25, 0.05])
+    ws.append([])
+    ws.append(['Subsequent Q1 Events(4)', None, 1, None, 1])
+    f1 = wb.create_sheet('Fund I'); f1.append(['$ in millions']); f1.append(['Portfolio Company', 'Invested', 'Total Value', 'Sector', 'Deal Lead'])
+    f1.append(['Insurvia', 40.0, 120.0, 'Financial / Insurance Services', 'Alex Shakibnia'])
+    f1.append(['A10 Capital', 25.0, 40.0, 'Financial / Insurance Services', 'Alex Shakibnia'])
+    ft = wb.create_sheet('Fund Performance'); ft.append(['Fund', 'Vintage', 'Net IRR', 'Net TVPI', 'DPI'])
+    for f, v in (('Fund I', 2016), ('Fund II', 2020), ('GGS I', 2022)):
+        ft.append([f, v, 0.2, 1.8, 0.9])
+    p = tmp_path / 'tr.xlsx'; wb.save(p)
+    r = fa.read_workbook(p.read_bytes())
+    a = fa.recompute(r, {}, [{'name': 'Wireless Vision', 'fund': 'Fund II'}], manager='Gemspring Capital')
+    by = {d['name']: d for d in a['deals']}
+    assert 'Subsequent Q1 Events' not in ' '.join(by) and 'Outform (fka Rapid Displays)' in by
+    assert {d['fund'] for d in a['deals']} == {'Fund I', 'Fund II', 'GGS I'}
+    assert by['Insurvia (fka Fiesta Insurance)']['fund'] == 'Fund I' and by['Sigga']['fund'] == 'GGS I'
+    assert by['A10 Capital']['fund'] == 'Fund I' and abs(by['A10 Capital']['invested'] - 25e6) < 1     # $m sheet rescaled
+    assert by['Insurvia (fka Fiesta Insurance)']['sector'] == 'Financial / Insurance Services'        # joined despite 'fka'
+    assert not any('Summary' in str(d['fund']) for d in a['deals'])
+    assert fa.canon_fund('Gemspring Capital Fund II, L.P.', ['Fund I', 'Fund II', 'GGS I'], 'Gemspring Capital') == 'Fund II'
+    assert fa.canon_fund('Gemspring Growth Solutions I', ['Fund I', 'Fund II', 'GGS I'], 'Gemspring Capital') == 'GGS I'
+    old = dict(a, v=2, deals=[dict(d, fund='Summary of Investments') for d in a['deals']])     # an old stored run
+    fixed = fa.recompute(None, old, manager='Gemspring Capital')
+    assert not any(d['fund'] == 'Summary of Investments' for d in fixed['deals'])

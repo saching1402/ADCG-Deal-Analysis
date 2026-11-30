@@ -333,7 +333,7 @@ class DealDashboard(APIView):
         if not d.analytics:
             return Response({'detail': 'No track-record analytics yet — run the analysis with the portfolio workbook.'}, status=404)
         if d.analytics.get('v') != fund_analytics.VERSION:   # older analytics → re-read the workbooks (local, free) and rebuild
-            d.analytics = fund_analytics.refresh(d.analytics, list(d.files.filter(status='digested', archived_at__isnull=True)))
+            d.analytics = fund_analytics.refresh(d.analytics, list(d.files.filter(status='digested', archived_at__isnull=True)), manager=d.sponsor or d.name)
             Deal.objects.filter(pk=d.pk).update(analytics=d.analytics)
         name = f'{d.name} – track-record dashboard.html'
         resp = HttpResponse(fund_analytics.dashboard_html(d.name, d.analytics), content_type='text/html; charset=utf-8')

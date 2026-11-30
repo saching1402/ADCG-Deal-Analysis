@@ -417,9 +417,15 @@ function companies() {
   const body = r.map(d => `<tr class="row" data-i="${d._i}">${COLS.map(c => `<td class="${c[2]}">${c[3](d)}</td>`).join('')}</tr>
     <tr class="drawer hidden" id="dr-${d._i}"><td colspan="${COLS.length}">${drawer(d)}</td></tr>`).join('');
   document.getElementById('p-companies').innerHTML = `<div class="sh"><div><h2>Company-level detail</h2><p>Every underlying investment${OPS ? ' with entry and current operating metrics' : ''}. Click a row for the full record; click a header to sort.${!HASV('sector') || !HASV('lead') || !HAS('vintage') ? ` <span style="color:var(--faint)">Not in the materials: ${[!HASV('sector') && 'sector', !HAS('vintage') && 'entry dates', !HASV('lead') && 'deal lead'].filter(Boolean).join(', ')}.</span>` : ''}</p></div><div class="fl">${r.length} shown</div></div>
+    ${checksNote()}
     <div class="card"><div class="card-b" style="overflow-x:auto;padding:6px 10px"><table class="t sort">${'<thead><tr>' + th + '</tr></thead>'}<tbody>${body}</tbody></table></div></div>`;
   document.querySelectorAll('#p-companies th').forEach(h => h.onclick = () => { const k = h.dataset.k; if (s.key === k) s.dir *= -1; else { s.key = k; s.dir = typeof DEALS[0][k] === 'string' ? 1 : -1 } companies() });
   document.querySelectorAll('#p-companies tr.row').forEach(t => t.onclick = () => document.getElementById('dr-' + t.dataset.i).classList.toggle('hidden'));
+}
+function checksNote() {
+  const c = A.data_checks || []; if (!c.length) return '';
+  return `<details class="note" style="margin:0 0 14px;border-left-color:#d99a2b"><summary style="cursor:pointer"><b>Data checks — ${c.length} item${c.length > 1 ? 's' : ''} the app found inconsistent in the workbooks</b> <span style="color:var(--faint)">(click to see what was used)</span></summary>
+    <ul style="margin:8px 0 0;padding-left:18px">${c.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ul></details>`;
 }
 function drawer(d) {
   const r = (l, v) => v == null || v === '' || v === '—' || v === '— → —' ? '' : `<tr><td>${l}</td><td>${v}</td></tr>`;

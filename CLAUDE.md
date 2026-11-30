@@ -299,7 +299,16 @@ workbooks by `nkey` (case/punctuation/legal suffixes ignored) — `enrich` fills
 FUND_INTEGRATE_TASK `deals` now ALWAYS carries fund / sector / lead / region / dates (money only when no schedule
 parsed); `fa.recompute(src, analytics, meta.deals)` joins them + the portfolio map (theme stands in for a missing sector,
 description, playbook); a deal with no date takes its fund's vintage from the fund table. `analytics.v` = `fa.VERSION`;
-the dashboard view rebuilds older analytics from the workbooks (`fa.refresh`, local, free) on first open. Dashboard
+the dashboard view rebuilds older analytics from the workbooks (`fa.refresh`, local, free) on first open. FUND LABELS & DATA CHECKS (deal lead, 30-Nov-26
+— "Summary of Investments" showed as the fund): `_deal_table` takes the fund from fund SECTION rows ('Gemspring Capital Fund
+I, L.P.') and '<fund> Total' rows, the realised/unrealised status from section rows; a sheet title is a fund only when
+`fundish` (never Summary / Schedule / Portfolio…); footnote markers stripped (`clean_name`), notes rows ('Subsequent Q1
+Events(4)') skipped, `nkey` ignores '(fka …)'; money converted by the stated unit ('$ in millions' → ×1e6, `_unit`) and
+tables 1,000× apart harmonised (`_rescale`); `canon_fund` maps labels onto the fund table's names (same number, series
+words / initials, manager name ignored); a workbook fund that came from a sheet name loses to the materials' fund;
+`verify` → `analytics.data_checks` (unit fixes, the same company with different numbers, deals with no fund, labels not in
+the fund table, entry before vintage, stray units) → job log, `fa.brief` (model must say which figure it relied on) and a
+"Data checks" panel on the dashboard Companies tab. `fa.VERSION` 3 (older analytics rebuilt on dashboard open). Dashboard
 quality rules: IBM Plex Sans (tabular figures) + Source Serif 4 loaded from Google Fonts, amounts scaled to millions,
 filters / columns / tabs shown only when the data exists, fund cards = deal funds ∪ fund table (net IRR/TVPI/DPI + Q pill),
 quartiles rendered natively (`quartiles()` — KPI strip, table with Q pills and thresholds, band charts), company drawer =

@@ -196,12 +196,54 @@ def _row_dict(r, m: dict) -> dict:
     return d
 
 
+MONEY = ('invested', 'realized', 'unrealized', 'total', 'ev', 'ent_rev', 'ent_ebitda', 'ent_netdebt', 'cur_rev', 'cur_ebitda',
+         'cur_ev', 'cur_netdebt')
+FUNDISH = re.compile(r'\bfund\b|\bfund[s]?\s+[ivx\d]+|^\s*[a-z][\w&.\- ]{0,40}\s+\b[ivx]{1,4}\b(\s*,?\s*l\.?\s?p\.?)?\s*$|'
+                     r'\b(co-?invest\w*|continuation vehicle|annex|opportunities)\b', re.I)
+NOT_FUND = re.compile(r'summary|schedule|total|investments?$|portfolio|track record|overview|realized|realised|unrealized|unrealised', re.I)
+FOOTNOTE = re.compile(r'\s*(\(\d{1,2}\)|\[\d{1,2}\]|\*+|\^\d+|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)\s*$')
+NOTE_ROW = re.compile(r'^\s*(subsequent|note|notes|footnote|source|sources|memo|includes?|excludes?|represents?|as of|past performance|'
+                      r'\(?\d+\)|\*|gross|net|fund-level|fund level)\b', re.I)
+
+
+def clean_name(v) -> str:
+    """Company name without footnote markers: 'Outform (fka Rapid Displays)(12)' → 'Outform (fka Rapid Displays)'."""
+    n = re.sub(r'\s+', ' ', str(v or '')).strip()
+    for _ in range(3):
+        n2 = FOOTNOTE.sub('', n)
+        if n2 == n:
+            break
+        n = n2
+    return n.strip(' ,;:')[:120]
+
+
+def fundish(text) -> str:
+    """A fund label ('Fund II', 'Gemspring Capital Fund I, L.P.', 'GGS I') — '' for anything else."""
+    t = re.sub(r'\s+', ' ', str(text or '')).strip(' :-–')
+    if not t or len(t) > 80 or re.search(r'\d{3,}', t) or NOT_FUND.search(t) and not re.search(r'\bfund\s+[ivx\d]', t, re.I):
+        return ''
+    return t if FUNDISH.search(t) else ''
+
+
+def _unit(rows, hi: int) -> float:
+    """Money unit stated above / in the header ('$ in millions', '($000s)', 'USDm')."""
+    txt = ' '.join(str(c) for r in rows[max(0, hi - 6):hi + 1] for c in r if isinstance(c, str)).lower()
+    if re.search(r'in millions|\(\$?\s?m+\)|\$m\b|\$mm\b|usd ?m\b|eur ?m\b|€m|£m|millions', txt):
+        return 1e6
+    if re.search(r'in thousands|\$ ?000|\(000s?\)|\$k\b|thousands', txt):
+        return 1e3
+    return 1.0
+
+
 def _skip(name: str) -> bool:
-    return (not name or name.lower() in ('none', 'nan') or bool(SKIP_ROW.match(name))
-            or bool(re.search(r'\b(sub-?)?totals?\b\s*$', name, re.I)))
+    return (not name or name.lower() in ('none', 'nan') or bool(SKIP_ROW.match(name)) or bool(NOTE_ROW.match(name))
+            or not re.search(r'[a-zA-Z]{2}', name) or bool(re.search(r'\b(sub-?)?totals?\b\s*$', name, re.I)))
 
 
 def _deal_table(rows) -> list[dict]:
+    """The deal schedule on one sheet. Fund section rows ('Fund II', 'Gemspring Capital Fund I, L.P.') and '<fund> Total'
+    rows assign the fund to the deals under / above them; realised / unrealised section rows give the status; footnote
+    markers are stripped; money is converted to absolute units when the sheet states millions / thousands."""
     best = None
     for hi, r in enumerate(rows[:40]):
         m = _map_header(r, SYN)
@@ -212,25 +254,59 @@ def _deal_table(rows) -> list[dict]:
     if not best:
         return []
     _, hi, m = best
-    out, blank = [], 0
+    unit = _unit(rows, hi)
+    out, blank, cur_fund, cur_status, block = [], 0, '', '', []
+    header_names = {_norm(rows[hi][i]) for i in m.values() if i < len(rows[hi])}
     for r in rows[hi + 1:]:
-        name = str(r[m['name']] if m['name'] < len(r) and r[m['name']] is not None else '').strip()
-        if not name or name.lower() == 'none':
+        cells = [c for c in r if c not in (None, '')]
+        raw = str(r[m['name']] if m['name'] < len(r) and r[m['name']] is not None else '').strip()
+        if not cells:
             blank += 1
             if blank > 3 and out:
                 break
             continue
         blank = 0
+        label = raw or next((str(c).strip() for c in cells if isinstance(c, str) and c.strip()), '')
+        if _norm(label) in header_names:            # header repeated for the next block
+            continue
+        tot = re.match(r'^(.*?)\s*[-–:]?\s*(sub-?)?totals?\s*$', label, re.I) or re.match(r'^total\s+(?:for\s+)?(.*)$', label, re.I)
+        if tot:
+            f = fundish(tot.group(1))
+            if f:
+                for d in block:
+                    if not d.get('fund'):
+                        d['fund'], d['_fund_src'] = f, 'total row'
+            block = []
+            continue
+        name = clean_name(raw)
+        d = _row_dict(r, m) if name else {}
+        if not name or not d.get('invested') or d['invested'] <= 0:
+            f = fundish(label)
+            if f:
+                cur_fund, block = f, []
+            elif re.search(r'\bunreali[sz]ed\b', label, re.I):
+                cur_status = 'Unrealized'
+            elif re.search(r'\breali[sz]ed\b', label, re.I):
+                cur_status = 'Realized'
+            continue
         if _skip(name):
             continue
-        d = _row_dict(r, m)
-        if not d.get('invested') or d['invested'] <= 0:
-            continue
+        d['name'] = name
+        for k in MONEY:
+            if d.get(k) is not None:
+                d[k] = d[k] * unit
         for k in ('fund', 'sector', 'lead', 'region', 'status'):
             d.setdefault(k, '')
         for k in ('entry', 'exit', 'realized', 'unrealized', 'total', 'moic', 'irr', 'ev'):
             d.setdefault(k, None)
+        if d['fund']:
+            d['_fund_src'] = 'fund column'
+        elif cur_fund:
+            d['fund'], d['_fund_src'] = cur_fund, 'section row'
+        if not d['status'] and cur_status:
+            d['status'] = cur_status
         out.append(d)
+        block.append(d)
     return out
 
 
@@ -244,11 +320,17 @@ def _attr_table(rows) -> list[dict]:
         m = _map_header(r, SYN)
         if 'name' in m and len(set(m) & set(ATTR)) >= 2:
             out = []
+            unit = _unit(rows, hi)
             for rr in rows[hi + 1:hi + 600]:
-                name = str(rr[m['name']] if m['name'] < len(rr) and rr[m['name']] is not None else '').strip()
+                name = clean_name(rr[m['name']] if m['name'] < len(rr) else '')
                 if _skip(name):
                     continue
-                out.append(_row_dict(rr, m))
+                d = _row_dict(rr, m)
+                d['name'] = name
+                for k in MONEY:
+                    if d.get(k) is not None:
+                        d[k] = d[k] * unit
+                out.append(d)
             if out:
                 return out
     return []
@@ -258,8 +340,10 @@ _SUFFIX = re.compile(r'\b(inc|llc|l\.?p|ltd|limited|corp|corporation|co|company|
 
 
 def nkey(name) -> str:
-    """Company name key for joining tables: case, punctuation and legal suffixes ignored."""
-    s = _SUFFIX.sub(' ', str(name or '').lower())
+    """Company name key for joining tables: case, punctuation, footnote markers and legal suffixes ignored;
+    'Outform (fka Rapid Displays)' joins 'Outform'."""
+    s = re.sub(r'\((f/?k/?a|formerly|d/?b/?a)\b[^)]*\)', ' ', clean_name(name).lower())
+    s = _SUFFIX.sub(' ', s)
     return re.sub(r'[^a-z0-9]+', '', s)
 
 
@@ -293,37 +377,100 @@ def from_map(pm: list[dict]) -> list[dict]:
              'desc': m.get('description')} for m in pm or [] if isinstance(m, dict) and m.get('company')]
 
 
-GENERIC_SHEET = re.compile(r'^(sheet\d*|deals?|portfolio|track ?record|schedule|data|summary|investments?|all|master|output|input|tr)$', re.I)
+def _median_inv(t):
+    xs = sorted(d['invested'] for d in t if d.get('invested'))
+    return xs[len(xs) // 2] if xs else None
 
 
-def _union(tables: list[tuple[str, list[dict]]]) -> tuple[list[dict], str]:
+def _rescale(t: list[dict], ref: float | None) -> float:
+    """Tables whose amounts are clearly in another unit (median cheque 1,000× smaller) are brought into line."""
+    mi = _median_inv(t)
+    if not ref or not mi:
+        return 1.0
+    ratio = ref / mi
+    f = 1e6 if ratio > 3e4 else 1e3 if ratio > 300 else 1.0
+    if f > 1:
+        for d in t:
+            for k in MONEY:
+                if d.get(k) is not None:
+                    d[k] = d[k] * f
+    return f
+
+
+def _union(tables: list[tuple[str, list[dict]]], checks: list | None = None) -> tuple[list[dict], str]:
     """Deal schedules split across sheets (one per fund) are combined; a sheet that repeats another's deals only fills
-    gaps. When several sheets are combined and a deal has no fund column, the sheet's name is its fund."""
-    tables = sorted([t for t in tables if t[1]], key=lambda t: -len(t[1]))
+    gaps. A sheet's name becomes the fund only when it IS a fund name ('Fund II'), never 'Summary of Investments'.
+    Amounts in different units are harmonised; the same company with different numbers is recorded as a check."""
+    checks = checks if checks is not None else []
+    tables = sorted([(t, [dict(d) for d in x]) for t, x in tables if x], key=lambda t: -len(t[1]))
     if not tables:
         return [], ''
     used = [tables[0]]
-    deals = [dict(d) for d in tables[0][1]]
-    keys = {nkey(d['name']) for d in deals}
+    deals = tables[0][1]
+    ref = _median_inv(deals)
+    for d in deals:
+        d['_sheet'] = tables[0][0]
+    by = {nkey(d['name']): d for d in deals}
     for title, t in tables[1:]:
+        f = _rescale(t, ref)
+        if f > 1:
+            checks.append(f'Sheet "{title}" is in a different unit from "{tables[0][0]}" — amounts multiplied by {f:,.0f} to match')
+        for d in t:
+            d['_sheet'] = title
         tk = [nkey(d['name']) for d in t]
-        if sum(k in keys for k in tk) >= 0.6 * len(tk):
+        for d in t:
+            o = by.get(nkey(d['name']))
+            if o and o.get('invested') and d.get('invested') and abs(o['invested'] / d['invested'] - 1) > 0.05:
+                checks.append(f'{o["name"]}: invested {o["invested"]:,.0f} on "{o["_sheet"]}" vs {d["invested"]:,.0f} on "{title}" — '
+                              f'"{o["_sheet"]}" used')
+            if o and not o.get('fund') and d.get('fund'):
+                o['fund'], o['_fund_src'] = d['fund'], d.get('_fund_src') or f'sheet "{title}"'
+            if o and not o.get('fund') and fundish(title):
+                o['fund'], o['_fund_src'] = fundish(title), f'sheet "{title}"'
+        if sum(k in by for k in tk) >= 0.6 * len(tk):
             enrich(deals, t)
             continue
         used.append((title, t))
-        new = [dict(d) for d in t if nkey(d['name']) not in keys]
-        for d in new:
-            d['_sheet'] = title
+        new = [d for d in t if nkey(d['name']) not in by]
         deals += new
-        keys |= {nkey(d['name']) for d in new}
-    if len(used) > 1:
-        for d in deals:
-            d.setdefault('_sheet', tables[0][0])
-            if _blank(d.get('fund')) and not GENERIC_SHEET.match(d['_sheet'].strip()):
-                d['fund'] = d['_sheet'].strip()[:60]
+        by.update({nkey(d['name']): d for d in new})
     for d in deals:
+        if _blank(d.get('fund')) and fundish(d['_sheet']):
+            d['fund'], d['_fund_src'] = fundish(d['_sheet']), f'sheet "{d["_sheet"]}"'
         d.pop('_sheet', None)
     return deals, ' + '.join(t for t, _ in used)
+
+
+ROMAN = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4, 'v': 5, 'vi': 6, 'vii': 7, 'viii': 8, 'ix': 9, 'x': 10, 'xi': 11, 'xii': 12}
+GENERIC_W = {'fund', 'funds', 'capital', 'partners', 'partner', 'lp', 'l', 'p', 'the', 'llc', 'co', 'investors', 'holdings',
+             'management', 'private', 'a', 'and', 'of', 'scsp', 'sca', 'gp', 'inc'}
+
+
+def _fsig(name) -> tuple[int | None, list[str]]:
+    w = re.findall(r'[a-z0-9]+', str(name or '').lower())
+    num = next(((ROMAN.get(x) or int(x)) for x in reversed(w) if x in ROMAN or (x.isdigit() and int(x) < 30)), None)
+    return num, [x for x in w if x not in GENERIC_W and x not in ROMAN and not x.isdigit()]
+
+
+def canon_fund(name, funds: list[str], manager: str = '') -> str:
+    """Map a fund label onto the fund table's own name: 'Gemspring Capital Fund II, L.P.' → 'Fund II';
+    'Gemspring Growth Solutions I' → 'GGS I'. The fund number must agree and the series words must agree (manager name
+    ignored; initials count). Ambiguous or unmatched → the label as given."""
+    if _blank(name) or not funds or name in funds:
+        return name
+    mgr = set(_fsig(manager)[1]) | (set.intersection(*[set(_fsig(f)[1]) for f in funds]) if len(funds) > 1 else set())
+    n, w = _fsig(name)
+    wr = [x for x in w if x not in mgr]
+    hits = []
+    for f in funds:
+        fn, fw = _fsig(f)
+        fr = [x for x in fw if x not in mgr]
+        if fn != n:
+            continue
+        if set(fr) == set(wr) or (len(fr) == 1 and fr[0] in (''.join(x[0] for x in w), ''.join(x[0] for x in wr))) \
+                or (len(wr) == 1 and wr[0] in (''.join(x[0] for x in fw), ''.join(x[0] for x in fr))):
+            hits.append(f)
+    return hits[0] if len(hits) == 1 else name
 
 
 def _fund_table(rows) -> list[dict]:
@@ -390,7 +537,8 @@ def read_workbook(data: bytes) -> dict:
     import openpyxl
     wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     sheets = [(ws.title, _rows(ws)) for ws in wb.worksheets]
-    deals, src = _union([(title, _deal_table(rows)) for title, rows in sheets])
+    checks: list[str] = []
+    deals, src = _union([(title, _deal_table(rows)) for title, rows in sheets], checks)
     funds = next((f for _, rows in sheets if (f := _fund_table(rows))), [])
     attrs = [a for _, rows in sheets for a in _attr_table(rows)]
     if deals:
@@ -404,14 +552,14 @@ def read_workbook(data: bytes) -> dict:
             cfs = _cashflows(rows, names)
             if cfs:
                 break
-    return {'deals': deals, 'funds': funds, 'cashflows': cfs, 'sheet': src, 'attrs': attrs}
+    return {'deals': deals, 'funds': funds, 'cashflows': cfs, 'sheet': src, 'attrs': attrs, 'checks': checks}
 
 
 def from_files(files) -> dict | None:
     """Best workbook in the data room (most deals parsed); descriptive columns in the OTHER workbooks (portfolio
     overview, operating metrics, company profiles) fill what its schedule leaves out."""
     from .extract import SHEETS, SHEETS_CONVERT, ext_of, soffice_convert
-    best, attrs = None, []
+    best, attrs, funds = None, [], []
     for f in files:
         ext = ext_of(f.name)
         if ext not in SHEETS:
@@ -425,10 +573,12 @@ def from_files(files) -> dict | None:
         except Exception:  # noqa: BLE001 — a workbook we can't parse is simply skipped
             continue
         attrs += r['attrs'] + r['deals']
+        funds = funds or r['funds']
         if r['deals'] and (not best or len(r['deals']) > len(best['deals'])):
             best = {**r, 'file': f.name}
     if best:
         enrich(best['deals'], attrs)
+        best['funds'] = best['funds'] or funds
     return best
 
 
@@ -689,6 +839,10 @@ def brief(a: dict) -> str:
         lines.append('- Fund table (from the workbook): ' + '; '.join(
             f'{x["fund"]} ({x.get("vintage") or "?"}): net IRR {f(x.get("net_irr"))}, net TVPI {m(x.get("net_tvpi"))}, DPI {m(x.get("dpi"))}'
             for x in a['funds']))
+    if a.get('data_checks'):
+        lines.append('DATA CHECKS (the app found these inconsistencies in the workbooks — confirm each against the materials, '
+                     'say in the memo which figure you relied on and why, and list the open ones as diligence questions):')
+        lines += [f'- {c}' for c in a['data_checks']]
     return '\n'.join(lines)
 
 
@@ -1281,32 +1435,77 @@ def theme_block(a: dict) -> str:
 
 
 
-VERSION = 2
+VERSION = 3
 KEEP = ('funds', 'quartiles', 'map', 'themes', 'manager', 'team', 'checks')
 
 
-def recompute(src: dict | None, a: dict, extra: list[dict] | None = None) -> dict:
+def verify(deals: list[dict], funds: list[dict], checks: list[str]) -> list[str]:
+    """Consistency checks after joining — anything odd is reported (job log, memo brief, dashboard), never silently used."""
+    names = [f['fund'] for f in funds or [] if f.get('fund')]
+    vint = {f['fund']: int(_num(f.get('vintage'))) for f in funds or [] if f.get('fund') and _num(f.get('vintage'))}
+    out = list(dict.fromkeys(checks))
+    nof = [d['name'] for d in deals if _blank(d.get('fund'))]
+    if nof and len(names) > 1:
+        out.append(f'{len(nof)} deal(s) could not be tied to a fund from the workbooks or the materials: {", ".join(nof[:8])}'
+                   + ('…' if len(nof) > 8 else ''))
+    stray = sorted({d['fund'] for d in deals if not _blank(d.get('fund')) and names and d['fund'] not in names})
+    if stray:
+        out.append(f'Fund label(s) not in the fund table: {", ".join(stray)} (fund table: {", ".join(names)})')
+    for d in deals:
+        v = vint.get(d.get('fund'))
+        e = d.get('entry') if isinstance(d.get('entry'), dt.date) else _date(d.get('entry'))
+        if v and e and e.year < v - 1:
+            out.append(f'{d["name"]}: entered {e.year}, before {d["fund"]}\'s {v} vintage — fund attribution or date to check')
+    mi = _median_inv(deals)
+    tiny = [d['name'] for d in deals if mi and d.get('invested') and d['invested'] < mi / 500]
+    if tiny:
+        out.append(f'Invested amount looks like a different unit for: {", ".join(tiny[:6])} — check the source sheet')
+    return out[:30]
+
+
+def recompute(src: dict | None, a: dict, extra: list[dict] | None = None, manager: str = '') -> dict:
     """Analytics rebuilt from the parsed workbook (or the stored deals), with the descriptive gaps filled from the
-    model's extraction and the portfolio map; the fund table, quartiles and qualitative layers are kept."""
+    model's extraction and the portfolio map; fund labels mapped onto the fund table's names; consistency checks run.
+    The fund table, quartiles and qualitative layers are kept."""
     a = a or {}
     if src and src.get('deals'):
         src = {**src, 'deals': [dict(d) for d in src['deals']]}
     elif a.get('deals'):
-        src = {'deals': [dict(d) for d in a['deals']], 'source': a.get('source', ''), 'sheet': a.get('sheet', '')}
+        src = {'deals': [dict(d) for d in a['deals']], 'source': a.get('source', ''), 'sheet': a.get('sheet', ''),
+               'checks': [c for c in a.get('data_checks') or [] if 'different unit from' in c or ' used' in c]}
+        for d in src['deals']:   # an old run may have used a sheet title such as "Summary of Investments" as the fund
+            if not _blank(d.get('fund')) and not fundish(d['fund']):
+                d['fund'] = ''
+            d['name'] = clean_name(d.get('name'))
     else:
         return a
     src['funds'] = src.get('funds') or a.get('funds') or []
-    enrich(src['deals'], (extra or []) + from_map(a.get('map')), fields=ATTR + ('theme', 'playbook'))
-    for d in src['deals']:                      # a portfolio theme stands in for a missing sector
-        if _blank(d.get('sector')) and not _blank(d.get('theme')):
+    fnames = [f['fund'] for f in src['funds'] if isinstance(f, dict) and f.get('fund')]
+    extra = [dict(x, fund=canon_fund(x.get('fund'), fnames, manager)) for x in (extra or []) if isinstance(x, dict)]
+    checks = list(src.get('checks') or [])
+    for d in src['deals']:
+        d['fund'] = canon_fund(d.get('fund'), fnames, manager)
+        theirs = next((x.get('fund') for x in extra if nkey(x.get('name')) == nkey(d['name']) and not _blank(x.get('fund'))), None)
+        if theirs and not _blank(d.get('fund')) and theirs != d['fund']:
+            checks.append(f'{d["name"]}: workbook says {d["fund"]} ({d.get("_fund_src") or "workbook"}), the materials say {theirs} — '
+                          + ('materials used (the workbook label came from a sheet name)' if 'sheet' in str(d.get('_fund_src')) else 'workbook used'))
+            if 'sheet' in str(d.get('_fund_src')):
+                d['fund'] = theirs
+    enrich(src['deals'], extra + from_map(a.get('map')), fields=ATTR + ('theme', 'playbook'))
+    for d in src['deals']:
+        d['fund'] = canon_fund(d.get('fund'), fnames, manager)
+        if _blank(d.get('sector')) and not _blank(d.get('theme')):    # a portfolio theme stands in for a missing sector
             d['sector'] = d['theme']
+        d.pop('_fund_src', None)
+    src['checks'] = verify(src['deals'], src['funds'], checks)
     out = dumps(compute(src))
     out.update({k: a[k] for k in KEEP if a.get(k)})
+    out['data_checks'] = src['checks']
     out['v'] = VERSION
     return out
 
 
-def refresh(a: dict, files) -> dict:
+def refresh(a: dict, files, manager: str = '') -> dict:
     """Stored analytics from before v2 (single sheet, no enrichment) → re-read the workbooks locally (free) and rebuild."""
     if not a or a.get('v') == VERSION:
         return a
@@ -1314,9 +1513,9 @@ def refresh(a: dict, files) -> dict:
         src = from_files(files)
     except Exception:  # noqa: BLE001
         src = None
-    if src and len(src['deals']) < len(a.get('deals') or []):
+    if src and len(src['deals']) < 0.8 * len(a.get('deals') or []):
         src = None
-    return recompute(src, a)
+    return recompute(src, a, manager=manager)
 
 
 def dumps(a: dict) -> dict:
