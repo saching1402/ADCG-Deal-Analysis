@@ -191,6 +191,13 @@ Framework: `defaults.CV_GOVERNANCE` / `cv_pricing_stance` (migration 0028, CV + 
 md files updated). RECONCILE RULE (all frameworks, `prompts.RECONCILE_RULE`): differing debt / leverage / EBITDA / NAV
 figures are first explained by date and basis (Oct vs Nov, signing vs close, pro forma, adj. vs reported, gross vs net,
 holdco / PIK / RCF), shown as a short dated reconciliation; only what stays unexplained is a measured "to confirm" point.
+MISSING INFORMATION & UNLISTED GPs (deal lead, 01-Dec-26, all frameworks, `prompts.EVIDENCE_RULE` in every prompt): a gap
+in the materials is never a low score — research it on the web (RESEARCH_TASK items 10–11: investor quality + a criterion
+gap sweep, since scoring can't search); only when nothing is found anywhere → null + "No information in the materials or
+public sources" + a diligence question. A sponsor / CV lead / manager / VC not on the ADCG lists is assessed from public
+evidence (HEC–Dow Jones, Preqin / PitchBook top performers, PEI 300, fund sizes and series momentum, exits, LP base,
+reputation, litigation) and scored like the lists would; `scoring.apply_gp_tiers` keeps that score ("assessed from public
+sources") and NO LONGER falls back to `unlisted_score` — no evidence = null with a clear note.
 Revise includes the data-room fact sheets when the comments touch figures (`FIGURE_TALK`) or `job.result.with_materials`.
 Migration 0029 queued the Walter CV memo revise with the deal lead's comment (no-op if the deal isn't found).
 RESUME (27-Nov-26): `engine.resumable` — if the previous full run failed at integrate / score / memo within 7 days, every live

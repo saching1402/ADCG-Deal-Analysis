@@ -241,8 +241,9 @@ def gps_text(track: str) -> str:
         ask += (', "secondary_lead": "<the secondaries investor leading the CV>", '
                 '"secondary_lead_domain": "<its official website>"')
     out.append(f'When scoring, also return {ask}. Criteria marked [auto: sponsor_tier] / [auto: secondary_tier] are scored '
-               'by the engine from these lists — give them "auto" and a rationale only; if the manager is not on any list, '
-               'score it yourself from the evidence. The engine matches the FIRM by its website, not by words in its name: '
+               'by the engine from these lists — give them "auto" and a rationale only; if the manager is NOT on any list, '
+               'give the criterion a score yourself, assessed from public sources per GP / INVESTOR QUALITY OFF THE ADCG LISTS '
+               '(never a low placeholder; null only if nothing at all is found). The engine matches the FIRM by its website, not by words in its name: '
                'name the actual investor and its own website (e.g. The Sterling Group = sterling-group.com is not Sterling '
                'Investment Partners = sterlinglp.com).')
     return '\n'.join(out)

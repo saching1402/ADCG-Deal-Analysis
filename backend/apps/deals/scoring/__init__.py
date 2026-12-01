@@ -309,9 +309,14 @@ def apply_gp_tiers(d: dict, gps: dict | None) -> None:
                 c['score'] = float(t['score'])
                 firm = gpe.label(m)
                 c['rationale'] = f'{firm}: {t["label"]} on the ADCG {lst} → {t["score"]:g}/10. ' + (c.get('rationale') or '')
-            elif c.get('score') is None and name and gps.get('unlisted_score') is not None:
-                c['score'] = float(gps['unlisted_score'])
-                c['rationale'] = f'{name}: not on the ADCG {lst} → {gps["unlisted_score"]:g}/10. ' + (c.get('rationale') or '')
+            elif c.get('score') is None and name:   # deal lead, 01-Dec-26: no low placeholder for an unlisted firm
+                c['rationale'] = (f'{name}: not on the ADCG {lst}; no information in the materials or public sources to '
+                                  'assess it — not scored. ' + (c.get('rationale') or ''))
+            elif name and 'public sources' not in (c.get('rationale') or ''):
+                c['rationale'] = f'{name}: not on the ADCG {lst} — assessed from public sources. ' + (c.get('rationale') or '')
+            if not t and name and d['gp_tiers'].get(a):
+                d['gp_tiers'][a].update(tier='Not listed — assessed from public sources' if c.get('score') is not None
+                                        else 'Not listed — no information', score=c.get('score'))
 
 
 def _house_summary(d: dict) -> dict:

@@ -117,6 +117,25 @@ section as its own ```html block starting with its ORIGINAL <h2> heading, nothin
 """
 
 
+EVIDENCE_RULE = """\
+MISSING INFORMATION — every criterion, every framework (deal lead, 01-Dec-26):
+- A gap in the materials is NOT a low score. Look for it in public sources (filings, releases, rankings, credible press,
+  databases) and score from what is found, tagged HARD / ESTIMATE with the source.
+- Only when neither the materials nor public sources give anything: score the criterion null, say plainly in the
+  rationale "No information in the materials or public sources", and list it as a diligence question. Never use a
+  low score as a placeholder for missing data.
+GP / INVESTOR QUALITY OFF THE ADCG LISTS (sponsor, co-sponsor, CV lead secondaries investor, fund manager, venture
+investors): a firm not on the ADCG tier lists is assessed from external evidence — HEC Paris–Dow Jones PE / VC
+performance rankings, Preqin / PitchBook top-performer and consistent-performer lists, PEI 300 / Secondaries Investor /
+Buyouts rankings and awards, AUM and fund sizes over time, fund-series momentum (raised on time, upsized,
+oversubscribed), realised track record and notable exits, quality of the LP base, reputation in credible press,
+regulatory or litigation issues — and scored like the lists would score it (a firm of Tier-1 calibre scores like
+Tier 1; a solid established mid-market firm like Tier 2; a small, new or poorly regarded firm lower). Start the
+rationale "Not on the ADCG list — assessed from public sources: …". Only if nothing at all is found, score null with
+"No information in the materials or public sources".
+"""
+
+
 RECONCILE_RULE = """\
 FIGURES THAT DIFFER BETWEEN DOCUMENTS (debt, leverage, EBITDA, EV, NAV, cash, ownership…) — every framework:
 - Before calling anything a discrepancy, establish each figure's DATE and BASIS: as-of date / period (e.g. Oct-26 vs
@@ -145,7 +164,7 @@ def framework(track: str) -> str:
     house = frameworks.house_text(track)
     gps = frameworks.gps_text(track)
     return (body + ('\n\n' + gps if gps else '') + ('\n\n' + house if house else '') + '\n\n' + fw('lens.md')
-            + ('\n\n' + CV_STANCE if track == 'cv' else '') + '\n\n' + RECONCILE_RULE)
+            + ('\n\n' + CV_STANCE if track == 'cv' else '') + '\n\n' + EVIDENCE_RULE + '\n\n' + RECONCILE_RULE)
 
 
 def system_blocks(track: str, extra: str = '') -> list[dict]:
@@ -325,6 +344,13 @@ names and sources (URLs inline):
    recent exits in the sub-sector with their multiples, and the buyer universe at the exit size the plan assumes.
 8. Testing the claims — for each "claim to test" in the summary: what the evidence says.
 9. Regulation and litigation.
+10. Investor / sponsor quality — for the sponsor (and co-sponsor), the CV's lead secondaries investor, or the round's
+   lead and key investors: if a firm is NOT on the ADCG tier lists, gather the external evidence per GP / INVESTOR
+   QUALITY OFF THE ADCG LISTS (rankings, fund sizes and series momentum, realised record, exits, LP base, reputation,
+   litigation) and give a one-line view of the tier it merits.
+11. Gaps for scoring — go through the framework's criteria: for every one the materials don't cover, search for it now
+   (the scoring step cannot search) and note what you found; list any criterion where neither the materials nor the
+   web give anything as "No information in the materials or public sources: <criterion>".
 Tag every figure IM / HARD / MGMT / ESTIMATE; show ranges where sources diverge and say which you believe. Be concise —
 facts that change the view, not background.
 

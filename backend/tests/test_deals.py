@@ -984,3 +984,23 @@ def test_walter_revise_migration_queues_one_revise():
     j = AnalysisJob.objects.get(deal=d)
     assert j.mode == 'revise' and j.status == 'queued' and j.result == {'with_materials': True}
     assert MemoComment.objects.filter(deal=d, status='open').count() == 1
+
+
+def test_unlisted_sponsor_is_assessed_not_given_a_low_placeholder():
+    """Deal lead (01-Dec-26): a sponsor not on the ADCG lists keeps the scorer's evidence-based score; with no evidence
+    at all it stays unscored (null) with a clear note — never the old low placeholder."""
+    from apps.deals import scoring, prompts as P
+    gps = {'sponsor_tiers': [{'id': 'T1', 'label': 'Tier 1', 'score': 9, 'members': [{'name': 'GTCR', 'domain': 'gtcr.com'}]}],
+           'secondary_tiers': [], 'unlisted_score': 4}
+    mk = lambda score: {'sponsor_gp': 'Unknown Partners', 'sponsor_gp_domain': 'unknownpartners.com', 'sections': [
+        {'name': 'Sponsor Quality', 'criteria': [{'name': 'Sponsor tier', 'auto': 'sponsor_tier', 'score': score,
+                                                  'rationale': 'HEC–Dow Jones top-50; Fund IV upsized.'}]}]}
+    d = mk(7.5); scoring.apply_gp_tiers(d, gps)
+    c = d['sections'][0]['criteria'][0]
+    assert c['score'] == 7.5 and 'assessed from public sources' in c['rationale']
+    assert d['gp_tiers']['sponsor_tier']['score'] == 7.5
+    d = mk(None); scoring.apply_gp_tiers(d, gps)
+    c = d['sections'][0]['criteria'][0]
+    assert c['score'] is None and 'no information in the materials or public sources' in c['rationale']
+    for t in ('buyout', 'cv', 'vg', 'fund'):
+        assert 'MISSING INFORMATION' in P.framework(t) and 'GP / INVESTOR QUALITY OFF THE ADCG LISTS' in P.framework(t)
