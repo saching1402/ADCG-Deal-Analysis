@@ -11,8 +11,8 @@ Captured from the PE team's feedback on prior ADCG memos. Use it to calibrate sc
 - Right-comp discipline: anchor to the correct peer set, never a blended-sector average — services/contractors sit well
   below asset owners (Circet ~7–9x services vs 11–20x owners; Compleat vs Bakkavor take-out ~7.5–7.9x).
 - Distrust M&A- or price-manufactured growth with thin organic growth — score Business Quality down.
-- CV / sponsor-set-price situations carry a governance discount until a fairness opinion + (for a minority) governance
-  rights exist.
+- CVs: the GP on both sides is inherent to every CV — the incoming lead secondaries investor sets / validates the price.
+  No governance discount for it; judge whether the asset is a STAR asset of a strong sponsor and the lead's quality.
 - Every run STARTS with a Company & Industry Primer before scoring — genesis, management team, heavy emphasis on the
   business model and how value is captured, the full value chain with visuals and examples at each layer, 2–3 named
   customers (what they need), 4–5 named suppliers (terms, what is paid), unit economics and margins by layer, how

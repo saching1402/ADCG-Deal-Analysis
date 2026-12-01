@@ -17,8 +17,8 @@ covers the **prose body** that goes at `{{BODY}}`.
      conversion / capex intensity, leverage. Mark estimates. A small table is expected.
    - **Valuation** — a **named-comps table** (trading AND transaction) with the implied band and
      the premium/discount reasoning. This is the centrepiece of the valuation view.
-   - **Deal/CV rationale** — for a CV: why the sponsor is launching it (benign vs skeptical
-     reading), the price-setting conflict, the mark.
+   - **Deal/CV rationale** — for a CV: why the sponsor is keeping this asset (star asset compounding vs no buyer),
+     the lead secondaries investor who set / validated the price, price vs NAV.
 4. **Pros & Cons (IC voice)** — two lists, as if the committee is deliberating. Every Con a
    severity tag, ordered highest-first; every Pro a conviction tag. **Tag each bullet with the IC
    dimension it addresses.**

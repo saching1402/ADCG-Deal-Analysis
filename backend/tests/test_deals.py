@@ -572,7 +572,8 @@ def test_rerun_replaces_headline_figures():
     """A re-run's latest materials overwrite a ledger deal's EV / multiple / leverage / sponsor and log the change."""
     from apps.deals.models import AnalysisJob
     d = Deal.objects.create(name='Circet Group', ev='~€3.25bn', multiple='~9.1–9.5×', leverage='~6.0×', sponsor='ICG', legacy=True)
-    job = AnalysisJob.objects.create(deal=d, model='claude-sonnet-5-5')
+    from apps.deals.models import AnalysisJob
+    job = AnalysisJob.objects.create(deal=d, model="claude-sonnet-5-5")
     engine.refresh_headline(job, d, {'ev': '€3.6bn', 'multiple': '10.2×', 'leverage': '5.1×', 'sponsor': 'ICG / CVC',
                                      'facts': [{'k': 'Enterprise value', 'v': '€3.6bn', 'src': 'IM'}]})
     assert (d.ev, d.multiple, d.leverage, d.sponsor) == ('€3.6bn', '10.2×', '5.1×', 'ICG / CVC') and d.facts[0]['v'] == '€3.6bn'
@@ -936,3 +937,50 @@ def test_fund_column_holding_numbers_and_long_sheet_titles(tmp_path):
     assert abs(next(d for d in a['deals'] if d['name'] == 'AMPAM')['invested'] - 91e6) < 1
     assert fa.fundish('Fund III Schedule of Investments') == 'Fund III' and fa.fundish(60768332.24) == ''
     assert fa.fundish('Summary of Investments') == ''
+
+
+@pytest.mark.django_db
+def test_cv_language_guard_rewrites_conflict_framing(monkeypatch):
+    """A CV memo section that frames the GP being on both sides as a con is rewritten; other sections are untouched;
+    the CV stance and the reconciliation rule are in every CV prompt."""
+    from apps.deals import prompts as P
+    d = Deal.objects.create(name='Walter Co', track='cv', track_resolved='cv',
+                            scorecard={'sections': [{'name': 'Alignment', 'criteria': [
+                                {'name': 'Structure / governance', 'rationale': 'The GP sits on both sides of the transaction.'}]}]})
+    doc = ('<div class="wrap"><h2>1 · Deal Overview</h2><p>EV $900m.</p><h2>II · Investment Pros and Cons</h2>'
+           '<p>Con: the sponsor is both buyer and seller, a clear conflict of interest.</p><footer>f</footer></div>')
+
+    def ask(job, **kw):
+        if kw['label'] == 'cv stance':
+            return '```html\n<h2>II · Investment Pros and Cons</h2><p>Con: customer concentration — top 3 = 41%.</p>\n```'
+        return '{"rationales": [{"section": "Alignment", "criterion": "Structure / governance", "rationale": "Ardian led at 97% of NAV."}]}'
+    monkeypatch.setattr(engine, 'ask', ask)
+    from apps.deals.models import AnalysisJob
+    job = AnalysisJob.objects.create(deal=d, model="claude-sonnet-5-5")
+    out = engine.cv_language_guard(job, d, doc, [])
+    assert 'EV $900m' in out and 'customer concentration' in out and not engine.cv_hits(out)
+    d.refresh_from_db()
+    assert d.scorecard['sections'][0]['criteria'][0]['rationale'] == 'Ardian led at 97% of NAV.'
+    cv = P.framework('cv')
+    assert 'CV PRICING STANCE' in cv and 'FIGURES THAT DIFFER BETWEEN DOCUMENTS' in cv
+    assert 'CV PRICING STANCE' not in P.framework('buyout') and 'FIGURES THAT DIFFER' in P.framework('buyout')
+    from apps.deals.framework import defaults
+    c = defaults.cv_pricing_stance({'sections': [{'name': 'Alignment', 'criteria': [{'name': 'Structure / governance',
+         'guidance': 'For a CV: price-setting conflict, GP rollover.'}]}], 'weighting_rules': [{'when': 'CV', 'rule': 'the price is sponsor-set and the mark is the crux'}]})
+    assert 'not penalised' in c['sections'][0]['criteria'][0]['guidance'] and 'STAR' in c['weighting_rules'][0]['rule']
+
+
+@pytest.mark.django_db
+def test_walter_revise_migration_queues_one_revise():
+    import importlib
+    from django.apps import apps as registry
+    from apps.deals.models import AnalysisJob, MemoComment
+    from apps.users.models import User
+    User.objects.create_user(username='sachin', password='pw-long-enough-1')
+    d = Deal.objects.create(name='Walter Water Holdings', track='cv', track_resolved='cv', memo_html='<h2>1 · Deal Overview</h2>')
+    m = importlib.import_module('apps.deals.migrations.0029_walter_cv_revise')
+    m.forward(registry, None)
+    m.forward(registry, None)            # idempotent while queued
+    j = AnalysisJob.objects.get(deal=d)
+    assert j.mode == 'revise' and j.status == 'queued' and j.result == {'with_materials': True}
+    assert MemoComment.objects.filter(deal=d, status='open').count() == 1

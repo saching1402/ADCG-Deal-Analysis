@@ -55,7 +55,7 @@ The header subtitle names the deal; it never leads with the score.
    each competitor / comparable **separately**. Cover: business model & value-chain position,
    historical financials (organic vs M&A), named trading **and** transaction comps, competition,
    industry TAM/growth, regulatory tailwinds/headwinds, management, ownership history, and the
-   deal-specific angle (for a CV: why the sponsor is launching it, the price-setting conflict).
+   deal-specific angle (for a CV: why the sponsor is keeping this star asset, the lead secondaries investor's price).
    See `references/memo-structure.md` for the full section template and the mandatory Pros/Cons
    dimensions.
 3. **Select the sector-dynamic scorecard.** Identify sector → sub-sector, then pull or derive the
@@ -98,7 +98,7 @@ The header subtitle names the deal; it never leads with the score.
 The 25 criteria and the 5 section weights are **not fixed**. Default section weights are
 Sector Focus 15 / Trophy Asset 20 / Business Quality 25 / Valuation & Leverage 25 / Alignment 15,
 but shift them to the deal: for a **CV / secondary**, raise Alignment and Valuation & Leverage
-(price-setting conflict, mark credibility, leverage); for a **growth/venture** deal, raise
+(lead investor quality, GP alignment, leverage); for a **growth/venture** deal, raise
 Business Quality and Sector Focus; for a **fund commitment**, Alignment dominates (conflicts,
 key-person, track record). Then swap in sub-sector-specific criteria — e.g. weather/seasonality
 and slip-and-fall liability for snow services; HFSS/UPF and retailer-concentration squeeze for UK

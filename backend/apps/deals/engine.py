@@ -753,12 +753,70 @@ def stage_memo(job: AnalysisJob, files, summary: dict, frag: str) -> None:
            .replace('{{SCORECARD}}', top + frag)
            .replace('{{BODY}}', body)
            .replace('{{FOOTER}}', f'ADCG · Mindari / Deal Analysis · skill-derived ({job.model}) — reconcile to live ADCG app · {today}'))
+    out = cv_language_guard(job, deal, out, system)
     deal.memo_html = out
     deal.save(update_fields=['memo_html', 'updated_at'])
     from .models import MemoVersion
     MemoVersion.objects.create(deal=deal, job=job, html=out, adcg_score=deal.adcg_score, risk_score=deal.risk_score,
                                band=deal.band, model=job.model, framework_version=job.framework_version)
     note(job, 'Memo assembled')
+
+
+# ── CV pricing stance: no "GP on both sides / conflict" framing (deal lead, 01-Dec-26) ────────────────────
+FIGURE_TALK = re.compile(r'\b(debt|leverage|ebitda|net debt|figure|number|reconcil|tie|nav|valuation|ev\b|multiple|cash)', re.I)
+CV_CONFLICT = re.compile(
+    r'both sides of the (deal|trade|transaction)|\b(gp|sponsor|general partner|manager)\b[^.<]{0,60}\bboth sides|(buyer|buy-side) and (the )?(seller|sell-side)|seller and (the )?buyer|'
+    r'conflicts? of interest|conflicted|price-setting conflict|inherent conflict|(its|their|the sponsor.s|the gp.s) own (mark|marks|nav|price|valuation)|'
+    r'marking (its|their) own|marks? (its|their) own|self-dealing|sponsor-set (price|valuation|nav)|sets? (its|their) own price|'
+    r'(gp|sponsor) (is|sits|acts) (as )?(both )?(the )?buyer|governance discount', re.I)
+
+
+def cv_hits(text: str) -> list[str]:
+    return sorted({m.group(0).lower() for m in CV_CONFLICT.finditer(re.sub(r'<[^>]+>', ' ', text or ''))})
+
+
+def cv_language_guard(job: AnalysisJob, deal: Deal, doc: str, system) -> str:
+    """CV memos: any section (and any scorecard rationale) that still frames the deal around the GP being on both sides /
+    a price-setting conflict is rewritten per P.CV_STANCE; the rest of the memo is untouched. Up to two passes."""
+    if (deal.track_resolved or deal.track) != 'cv':
+        return doc
+    for attempt in (1, 2):
+        secs = [(a, b, h) for a, b, h in memo_sections(doc) if cv_hits(doc[a:b])]
+        if not secs:
+            break
+        note(job, f'CV pricing stance: rewriting {len(secs)} section(s) that framed the GP being on both sides as an issue'
+                  + (' (second pass)' if attempt == 2 else ''))
+        text = ask(job, model=job.model, system=system, max_tokens=24000, label='cv stance',
+                   content=[{'type': 'text', 'text': P.CV_STANCE + '\n\n<sections>\n' + '\n\n'.join(doc[a:b] for a, b, _ in secs)
+                             + '\n</sections>\n\n' + P.CV_STANCE_TASK}])
+        doc, _ = apply_sections(doc, re.findall(r'```html\s*(.*?)```', text, re.S))
+    # the scorecard's criterion rationales (Scorecard tab + the rendered fragment)
+    sc = deal.scorecard or {}
+    bad = [(sec.get('name'), c.get('name'), c.get('rationale')) for sec in sc.get('sections') or [] if isinstance(sec, dict)
+           for c in sec.get('criteria') or [] if isinstance(c, dict) and cv_hits(str(c.get('rationale') or ''))]
+    if bad:
+        text = ask(job, model=job.model, system=system, max_tokens=6000, label='cv stance rationales',
+                   content=[{'type': 'text', 'text': P.CV_STANCE + '\n\nRewrite each criterion rationale below per the CV PRICING '
+                             'STANCE: drop the GP-on-both-sides / conflict framing, keep every fact, number and the score logic. '
+                             'Reply with JSON only: {"rationales": [{"section", "criterion", "rationale"}]}.\n\n'
+                             + json.dumps([{'section': a, 'criterion': b, 'rationale': c} for a, b, c in bad], ensure_ascii=False)}])
+        try:
+            new = {(r.get('section'), r.get('criterion')): str(r.get('rationale') or '') for r in parse_json(text).get('rationales') or []}
+        except AnalysisError:
+            new = {}
+        for sec in sc.get('sections') or []:
+            for c in sec.get('criteria') or []:
+                r = new.get((sec.get('name'), c.get('name')))
+                if r and c.get('rationale'):
+                    doc = doc.replace(html.escape(c['rationale']), html.escape(r)).replace(c['rationale'], r)
+                    c['rationale'] = r
+        if new:
+            deal.scorecard = sc
+            deal.save(update_fields=['scorecard', 'updated_at'])
+    left = cv_hits(doc)
+    note(job, 'CV pricing stance: the memo has no GP-on-both-sides / conflict framing' if not left
+         else f'CV pricing stance: still found {", ".join(left[:4])} — please check those lines')
+    return doc
 
 
 # ── revise: apply review comments to the latest memo (no research) ───────────
@@ -914,6 +972,10 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     AnalysisJob.objects.filter(pk=job.pk).update(framework_version=fw.version, framework_source=frameworks.source_of(fw),
                                                  framework_config=fw.config)
     system = P.system_blocks(track, P.MEMO_CSS_NOTE)
+    figures = bool(job.result.get('with_materials')) or any(FIGURE_TALK.search(c.text or '') for c in comments)
+    files = list(deal.files.filter(status='digested', archived_at__isnull=True)) if figures else []
+    if files:
+        note(job, f'Comments touch the figures — the {len(files)} data-room fact sheet(s) are included to re-check them')
     ctx = (P.deal_brief(deal) + '\n\n<research_dossier>\n' + deal.research + '\n</research_dossier>' + risk_context(deal)
            + ('\n\n' + P.comments_block(comments) if comments else '')
            + ('\n\n<new_materials_update>\n' + update + '\n</new_materials_update>\n\n' + P.UPDATE_REVISE_NOTE if update else ''))
@@ -923,7 +985,7 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     summary, frag, changes = None, None, []
     if deal.scorecard:
         text = ask(job, model=job.model, system=system, max_tokens=16000, label='revise score', think=True,
-                   content=[{'type': 'text', 'text': ctx + '\n\n<scorecard_json>\n' + json.dumps(deal.scorecard, ensure_ascii=False)
+                   content=([P.materials_block(deal, files)] if files else []) + [{'type': 'text', 'text': ctx + '\n\n<scorecard_json>\n' + json.dumps(deal.scorecard, ensure_ascii=False)
                              + '\n</scorecard_json>\n\n' + P.REVISE_SCORE_TASK}])
         try:
             data = parse_json(text)
@@ -945,7 +1007,7 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     score_note = ('\n\n<score_changes>\n' + json.dumps({'new_scores': summary, 'changes': changes}, ensure_ascii=False)
                   + '\n</score_changes>') if summary else ''
     text = ask(job, model=job.model, system=system, max_tokens=24000, label='revise memo',
-               content=[{'type': 'text', 'text': ctx + score_note + '\n\n<current_memo>\n' + body + '\n</current_memo>\n\n'
+               content=([P.materials_block(deal, files)] if files else []) + [{'type': 'text', 'text': ctx + score_note + '\n\n<current_memo>\n' + body + '\n</current_memo>\n\n'
                          + P.REVISE_MEMO_TASK}])
     blocks = re.findall(r'```html\s*(.*?)```', text, re.S)
     doc, done = apply_sections(doc, blocks)
@@ -961,6 +1023,7 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     except AnalysisError:
         meta = {}
     note(job, f'Revised {len(done)} section(s): ' + ', '.join(done[:8]) if done else 'No section text changed')
+    doc = cv_language_guard(job, deal, doc, system)
 
     responses = {str(r.get('id')): str(r.get('response') or '') for r in meta.get('responses') or [] if isinstance(r, dict)}
     version = MemoVersion(deal=deal, job=job, html='', adcg_score=deal.adcg_score, band=deal.band, model=job.model,

@@ -181,6 +181,18 @@ thinking + text, so `engine.thinking_opts` turns thinking off for reading/memo w
 `between_tools`, Opus effort low) and keeps it with +16K room for research/risk/score (`think=True`). Without this a
 digest can spend its whole budget thinking and return no text ("summary came back empty").
 Files card: read failures (not missing files) are retried by "Re-read N files & run".
+CV PRICING STANCE (deal lead, 01-Dec-26): in a CV the GP is on both sides by design; the incoming lead secondaries investor
+sets / validates the price. `prompts.CV_STANCE` (appended to every CV prompt by `prompts.framework('cv')`) forbids the
+"buyer and seller / own mark / sponsor-set price / price-setting conflict" framing as a con, risk, recommendation theme or
+score reason (one neutral line on who set the price + price vs NAV); the CV thesis = backing a sponsor's STAR assets.
+`engine.cv_language_guard` (end of `stage_memo` and `stage_revise`, CV only) finds sections / scorecard rationales still
+using it (`CV_CONFLICT`) and rewrites only those (`P.CV_STANCE_TASK`, ≤2 passes; job log says whether any remain).
+Framework: `defaults.CV_GOVERNANCE` / `cv_pricing_stance` (migration 0028, CV + Buyout, main + personal copies; reference
+md files updated). RECONCILE RULE (all frameworks, `prompts.RECONCILE_RULE`): differing debt / leverage / EBITDA / NAV
+figures are first explained by date and basis (Oct vs Nov, signing vs close, pro forma, adj. vs reported, gross vs net,
+holdco / PIK / RCF), shown as a short dated reconciliation; only what stays unexplained is a measured "to confirm" point.
+Revise includes the data-room fact sheets when the comments touch figures (`FIGURE_TALK`) or `job.result.with_materials`.
+Migration 0029 queued the Walter CV memo revise with the deal lead's comment (no-op if the deal isn't found).
 RESUME (27-Nov-26): `engine.resumable` — if the previous full run failed at integrate / score / memo within 7 days, every live
 file is still `digested` and none was uploaded since, the next run reuses the opportunity summary, research and risk
 review and starts at the business-plan step (logged "Resuming the run of …"). `fa.from_files` uses `DealFile.name`.

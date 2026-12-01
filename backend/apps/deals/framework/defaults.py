@@ -73,6 +73,33 @@ def _weighting_rules() -> list[dict]:
     return rules
 
 
+CV_GOVERNANCE = ('For a CV: the lead secondaries investor who set / validated the price and its syndicate, GP fresh money, carry '
+                 'rollover or crystallisation, existing-LP roll rate, fairness opinion and LPAC. The GP on both sides is inherent '
+                 'to every CV and is not penalised; mark down only for a specific, evidenced issue (no credible lead, stale NAV '
+                 'reference, a premium unsupported by performance).')
+OLD_CV_PHRASES = ('price-setting conflict', 'the price is sponsor-set and the mark is the crux', 'sponsor-set price')
+
+
+def cv_pricing_stance(cfg: dict) -> dict:
+    """Deal lead, 01-Dec-26: in a CV the lead secondaries investor sets / validates the price — the GP on both sides is
+    not a scoring issue. Rewrites the criterion guidance and weighting rules that still say 'price-setting conflict'."""
+    import copy
+    cfg = copy.deepcopy(cfg)
+    for s in cfg.get('sections') or []:
+        for c in s.get('criteria') or []:
+            g = c.get('guidance') or ''
+            if c.get('name', '').lower().startswith('structure') and any(x in g.lower() for x in OLD_CV_PHRASES):
+                c['guidance'] = CV_GOVERNANCE
+    for r in cfg.get('weighting_rules') or []:
+        t = r.get('rule') or ''
+        t = t.replace('the price is sponsor-set and the mark is the crux',
+                      'the price is set / validated by the lead secondaries investor — judge it against NAV, comps and the '
+                      "asset's prospects; the thesis is backing a STAR asset")
+        t = t.replace('price-setting conflict', 'lead investor quality')
+        r['rule'] = t
+    return cfg
+
+
 BANDS = [{'label': 'Strong', 'min': 8.0}, {'label': 'Positive', 'min': 6.5},
          {'label': 'Neutral', 'min': 5.0}, {'label': 'Weak', 'min': 0.0}]
 
@@ -151,7 +178,7 @@ CV_CONFIG = {  # the original ADCG Buyout framework, renamed ADCG CV (Nov-26)
         {'name': 'Alignment', 'weight': 15, 'description': 'Sponsor, management, structure and governance.', 'criteria': [
             _c('Sponsor track record', 'Sector and strategy record; realised results.'),
             _c('Management quality / continuity', 'Depth, tenure, gaps, rollover.'),
-            _c('Structure / governance', 'For a CV: price-setting conflict, GP rollover, carry crystallisation, fairness opinion.')]},  # Mark credibility and Minority protections / information rights removed (deal lead, Nov-26)
+            _c('Structure / governance', CV_GOVERNANCE)]},  # Mark credibility and Minority protections / information rights removed (deal lead, Nov-26)
     ],
     'bands': BANDS,
     'risk': {'method': 'derived', 'formula': 'Risk = (10 − ADCG) × 10, on 0–100, higher = riskier'},

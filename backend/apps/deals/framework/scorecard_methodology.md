@@ -26,12 +26,13 @@ The five sections (canonical):
 4. **Valuation & Leverage** — entry vs transaction comps, entry vs trading comps, leverage level
    & headroom, return reliance (growth vs re-rating), equity cushion / downside.
 5. **Alignment** — sponsor track record, management quality/continuity, structure/governance
-   (for a CV: price-setting conflict, GP rollover, carry crystallisation).
+   (for a CV: lead secondaries investor who set / validated the price, GP fresh money, carry rollover / crystallisation).
 
 ## 2. Dynamic weighting by transaction type
 
 - **Continuation vehicle / secondary:** raise **Alignment** (→ ~20–22) and **Valuation & Leverage**
-  (→ ~26–28); the price is sponsor-set and the mark is the crux. Trim Sector Focus.
+  (→ ~26–28); the price is set / validated by the lead secondaries investor — judge it against NAV, comps and the
+  asset's prospects; the thesis is backing a STAR asset. Trim Sector Focus.
 - **Buyout (control):** the default split is a good start.
 - **Growth / venture:** raise **Business Quality** and **Sector Focus**; Valuation shifts to
   revenue/ARR multiples and burn/runway; leverage often n/a (score null).
@@ -77,7 +78,7 @@ tailwind; **retailer-concentration profit-pool squeeze** (the "squeezed middle" 
 position); HFSS/UPF + EPR/packaging-tax/employer-NIC/BTOM regulatory drag; buy-and-build multiple-
 arbitrage in a fragmenting sector; thin ~8–9% EBITDA margins & high capex/WC/D&A capital intensity
 (sale-and-leaseback tell); input-cost pass-through lag; re-tenderable own-label "recurring" revenue;
-single-asset-CV price-setting conflict; US-expansion trap.
+single-asset-CV asset quality (star asset vs no buyer); US-expansion trap.
 Comps: UK chilled/convenience txns ~7.5–7.9× (Bakkavor take-out); listed Cranswick ~8.9× / Hilton
 Food ~5.4× / Greencore; branded Hormel ~11×; commodity Tyson ~7.5× / Pilgrim's ~5.2×; AgriFood avg
 ~10.6×. Rule: further from commodity, closer to brand/spec → higher multiple.

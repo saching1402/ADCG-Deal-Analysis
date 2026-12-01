@@ -87,6 +87,51 @@ track (ADCG Fund Manager Evaluation).
 """
 
 
+CV_STANCE = """\
+CV PRICING STANCE (deal lead, 01-Dec-26 — applies to every ADCG CV deal, every stage, the memo and the scores):
+- In a continuation vehicle the sponsor is on both sides BY DESIGN — that is what a CV is. The price is set or validated
+  by the incoming lead secondaries investor (and its syndicate), who prices, diligences and underwrites the asset; a
+  fairness opinion and LPAC approval usually sit on top. Treat the price as a market-tested, lead-validated price.
+- Do NOT re-emphasise, headline or build the memo's tone around the GP being buyer and seller, "marking its own
+  asset", "sponsor-set price", "price-setting conflict" or "conflict of interest". Never make it a con, a key risk, a
+  theme of the recommendation, or a reason for a lower score. One neutral factual line in the Deal Overview is enough
+  (e.g. "Price agreed with <lead> as lead investor at x% of NAV as of <date>; fairness opinion from <firm>").
+- What ADCG's CV thesis is about: backing the STAR assets of strong sponsors — the best companies in a GP's portfolio,
+  kept by choice to compound — not mediocre assets that could not find a buyer. Spend the analysis on: is this a star
+  asset (rank and returns in the source fund, quality, growth, market position, compounding runway, value creation so
+  far, the plan from here), the quality of the lead secondaries investor and the syndicate, the GP's alignment (fresh
+  money, rolled carry, roll rate), and the entry price vs NAV, comps and the asset's prospects.
+- Only raise pricing when there is a SPECIFIC, evidenced issue (e.g. no credible lead / the GP effectively sets the price
+  alone, a stale NAV reference date, a premium to NAV unsupported by performance, a lead that cut its allocation) —
+  then state it factually and once.
+"""
+
+CV_STANCE_TASK = """\
+Rewrite ONLY the sections above so that none of them frames the deal around the GP being on both sides, the sponsor
+"marking its own asset", a "sponsor-set price", a "price-setting conflict" or a "conflict of interest" — per the CV
+PRICING STANCE. Where the price matters, say who set / validated it (the lead secondaries investor), the price vs NAV and
+the reference date, in one neutral line. If a pro / con / risk / recommendation point existed only because of that
+framing, replace it with a substantive point about the asset, the lead investor or the terms (or drop it and renumber).
+Keep every other sentence, number, table, figure, source pill and the HTML structure exactly as it is. Return each
+section as its own ```html block starting with its ORIGINAL <h2> heading, nothing else.
+"""
+
+
+RECONCILE_RULE = """\
+FIGURES THAT DIFFER BETWEEN DOCUMENTS (debt, leverage, EBITDA, EV, NAV, cash, ownership…) — every framework:
+- Before calling anything a discrepancy, establish each figure's DATE and BASIS: as-of date / period (e.g. Oct-26 vs
+  Nov-26 management accounts, LTM Sep vs FY), pre- vs post-closing (pro forma for the transaction, refinancing, add-on
+  or dividend), adjusted vs reported vs covenant EBITDA (pro forma for acquisitions / run-rate synergies), gross vs net
+  debt, what is included (revolver drawn, holdco / PIK / preferred, leases, earn-outs), currency and units.
+- Most differences are explained by timing or definition — present them as a short reconciliation ("Net leverage:
+  5.4x at signing on LTM Sep-26 adj. EBITDA (IM) → 5.1x at close incl. the Oct add-on (model, Nov-26)") and use the
+  figure that matches the point in time the memo is talking about (usually at close / the transaction).
+- Only what is STILL unexplained after that is an open point — say it in measured words ("to confirm with the sponsor:
+  the model's net debt is $12m higher than the IM's at the same date, likely the drawn RCF") — never blunt statements
+  such as "the numbers don't tie", "inconsistent figures", "cannot be reconciled", and never let it drive the tone.
+"""
+
+
 def framework(track: str) -> str:
     """Framework text for a track ('buyout', 'vg', or 'auto' = both, for research) from the editable Framework tab."""
     from . import frameworks
@@ -99,7 +144,8 @@ def framework(track: str) -> str:
                 + ', '.join(f'{x["name"]} {x["weight"]:g}' for x in cv.config.get('sections') or []) + '.')
     house = frameworks.house_text(track)
     gps = frameworks.gps_text(track)
-    return body + ('\n\n' + gps if gps else '') + ('\n\n' + house if house else '') + '\n\n' + fw('lens.md')
+    return (body + ('\n\n' + gps if gps else '') + ('\n\n' + house if house else '') + '\n\n' + fw('lens.md')
+            + ('\n\n' + CV_STANCE if track == 'cv' else '') + '\n\n' + RECONCILE_RULE)
 
 
 def system_blocks(track: str, extra: str = '') -> list[dict]:
@@ -203,7 +249,7 @@ which of those matter:
   secondaries investor and syndicate; LP election (roll / sell / status quo) and expected roll rate; GP commitment and
   carry rollover or crystallisation; CV ECONOMICS — management fee and its basis, carry, hurdle, tiered carry, fee
   offsets; CV term and extensions; fairness opinion, LPAC approval; the underlying deal terms (EV, multiple, leverage,
-  debt); ADCG ticket.
+  debt — each with its date and basis); ADCG ticket.
 - VENTURE / GROWTH ROUND: round and date; instrument (priced preferred, SAFE, convertible note); pre- and post-money;
   raise; primary / secondary split; VALUATION CAP and discount (SAFEs / notes); LIQUIDATION PREFERENCE (multiple,
   participating or not, seniority / stacking); anti-dilution; pro-rata; board seats and protective provisions; option
@@ -443,7 +489,9 @@ Return ONLY one fenced ```json block in the OUTPUT JSON SCHEMA, plus these keys:
     'cv': """\
 Stage 5 — SCORE on the ADCG CV framework exactly as defined in the SCORECARD DEFINITION block (no new searching). This is
 a continuation vehicle / GP-led secondary: score the underlying asset(s) and the transaction (price vs NAV and
-comps, GP alignment — rollover, carry crystallisation, fairness opinion, price-setting process). Trophy Asset asks whether this is
+comps, the lead secondaries investor who set / validated the price, GP alignment — fresh money, carry rollover or
+crystallisation, roll rate). Per the CV PRICING STANCE, the GP being on both sides is inherent to every CV and is NOT
+penalised in any criterion. Trophy Asset asks whether this is
 the sponsor's STAR asset — one of the top performers in its fund, kept by choice to compound — or an asset put into a
 CV because no sponsor or strategic would pay a good price: look for its rank and returns within the source fund, any
 earlier sale or IPO attempt, the GP's own fresh money and rolled carry, and the existing-LP roll rate. Identify sector →
