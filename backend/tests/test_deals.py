@@ -986,6 +986,7 @@ def test_walter_revise_migration_queues_one_revise():
     assert MemoComment.objects.filter(deal=d, status='open').count() == 1
 
 
+@pytest.mark.django_db
 def test_unlisted_sponsor_is_assessed_not_given_a_low_placeholder():
     """Deal lead (01-Dec-26): a sponsor not on the ADCG lists keeps the scorer's evidence-based score; with no evidence
     at all it stays unscored (null) with a clear note — never the old low placeholder."""
