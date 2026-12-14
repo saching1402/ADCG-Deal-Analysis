@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import mimetypes
 
 from django.conf import settings
@@ -88,7 +89,7 @@ def recent_costs() -> dict:
 class DealList(APIView):
     def get(self, request):
         qs = Deal.objects.annotate(n_files=Count('files')).defer('research', 'memo_html', 'scorecard')
-        running = {j.deal_id: job_json(j) for j in AnalysisJob.objects.filter(status__in=[Status.QUEUED, Status.RUNNING])}
+        running = {j.deal_id: job_json(j) for j in AnalysisJob.objects.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode='qa')}
         return Response({'deals': [row(d, running.get(d.id)) for d in qs], 'meta': meta(), 'can_edit': can_edit(request.user)})
 
     def post(self, request):
@@ -134,14 +135,14 @@ def criteria_basis(d: Deal) -> dict | None:
 class DealDetail(APIView):
     def get(self, request, pk):
         d = get_object_or_404(Deal, pk=pk)
-        out = row(d, job_json(d.jobs.first()))
+        out = row(d, job_json(d.jobs.exclude(mode='qa').first()))
         out.update({'notes': d.notes, 'recommendation': d.recommendation, 'facts': d.facts, 'summary': d.summary,
                     'scorecard': d.scorecard, 'research': d.research, 'sources': d.sources,
                     'risk_review': d.risk_review, 'risk_items': d.risk_items,
                     'has_memo': bool(d.memo_html), 'memo_count': d.memos.count(),
                     'has_dashboard': bool(d.analytics), 'analytics_summary': (d.analytics or {}).get('overall') or None,
                     'last_memo_at': d.memos.values_list('created_at', flat=True).first(), 'files': [file_json(f, check_missing=True) for f in d.files.all()],
-                    'jobs': [job_json(j) for j in d.jobs.all()[:10]], 'can_edit': can_edit(request.user),
+                    'jobs': [job_json(j) for j in d.jobs.exclude(mode='qa')[:10]], 'can_edit': can_edit(request.user),
                     'open_comments': d.comments.filter(status='open').count(),
                     'criteria_basis': criteria_basis(d),
                     'meta': meta()})
@@ -248,7 +249,7 @@ class DealAnalyze(APIView):
         d = get_object_or_404(Deal, pk=pk)
         if not settings.ANTHROPIC_API_KEY:
             return Response({'detail': 'Set ANTHROPIC_API_KEY in the Railway service variables to run analyses.'}, status=400)
-        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exists():
+        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode='qa').exists():
             return Response({'detail': 'An analysis is already running for this deal.'}, status=409)
         paused = usage.credit_guard()
         if paused and not request.data.get('override_credit'):
@@ -537,7 +538,7 @@ class DealUpdate(APIView):
         new = list(d.files.filter(archived_at__isnull=True).exclude(status='digested').values_list('name', flat=True))
         if not new:
             return Response({'detail': 'There are no new files to fold in — add files first.'}, status=400)
-        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exists():
+        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode='qa').exists():
             return Response({'detail': 'An analysis is already running for this deal.'}, status=409)
         paused = usage.credit_guard()
         if paused and not request.data.get('override_credit'):
@@ -562,7 +563,7 @@ class DealRevise(APIView):
         n = d.comments.filter(status='open').count()
         if not n:
             return Response({'detail': 'Add at least one comment to the memo first.'}, status=400)
-        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exists():
+        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode='qa').exists():
             return Response({'detail': 'An analysis is already running for this deal.'}, status=409)
         paused = usage.credit_guard()
         if paused and not request.data.get('override_credit'):
@@ -571,3 +572,132 @@ class DealRevise(APIView):
         job = engine.queue(d, request.user, request.data.get('model') or (last.model if last else ''), mode='revise',
                            instructions=f'Revise from {n} review comment(s)')
         return Response(job_json(job), status=202)
+
+
+# ── IC questions & answers (deal lead, 14-Dec-26) ─────────────────────────────────────────────────────────────
+QA_FILE_TYPES = ('pdf', 'docx', 'doc', 'txt', 'eml', 'msg', 'html', 'htm', 'rtf', 'md', 'csv', 'xlsx', 'pptx')
+
+
+def qa_json(j: AnalysisJob, full: bool = False) -> dict:
+    r = j.result or {}
+    ans = r.get('answers') or []
+    out = {'id': j.id, 'status': j.status, 'stage': j.stage, 'stage_detail': j.stage_detail, 'model': j.model,
+           'cost': round(j.cost, 2), 'searches': j.searches, 'error': j.error, 'created_at': j.created_at,
+           'started_at': j.started_at, 'finished_at': j.finished_at, 'web': r.get('web', True),
+           'by': (j.created_by.full_name or j.created_by.username) if j.created_by else '',
+           'n_questions': len(r.get('questions') or []), 'files': r.get('files') or [], 'memo_version': r.get('memo_version'),
+           'counts': {k: sum(1 for a in ans if a.get('status') == k) for k in ('answered', 'partial', 'not_found')},
+           'checked': r.get('checked'), 'preview': [q.get('question') for q in (r.get('questions') or [])[:3]],
+           'log': j.log[-12:] if j.status != 'done' else []}
+    if full:
+        out.update(input=r.get('input', ''), questions=r.get('questions') or [],
+                   answers=[{**a, 'visual_html': __import__('apps.deals.qa', fromlist=['visual_html']).visual_html(a.get('visual'))}
+                            for a in ans])
+    return out
+
+
+def _qa_text(up) -> str:
+    """Text of an attached email / document with the questions (read locally, not stored)."""
+    from . import extract as X
+    data = up.read()
+    ext = ext_of(up.name)
+    if ext == 'msg':
+        raise ValueError(f'{up.name}: Outlook .msg files can\'t be read — save the email as PDF or paste its text.')
+    if ext in ('txt', 'md'):
+        return X._decode(data)
+    ext, data, _ = X.unwrap_office(up.name, data)
+    if ext in X.OFFICE_TO_PDF or ext == 'pptx':
+        data, ext = X.soffice_convert(data, ext, 'pdf'), 'pdf'
+    if ext == 'pdf':
+        reader, _ = X._open_pdf(data)
+        txt = '\n'.join(X._page_texts(reader))
+    else:
+        prep = X.prepare(up.name, data)
+        txt = '\n'.join(b.get('text', '') for p in prep.parts for b in p.blocks if b.get('type') == 'text')
+    if not txt.strip():
+        raise ValueError(f'{up.name}: no readable text (a scan?) — paste the questions instead.')
+    return re.sub(r'</?file[^>]*>', '', txt)
+
+
+class DealQA(APIView):
+    """GET → the deal's IC Q&A runs. POST (multipart or JSON) {text, files[], web, model} → queue a Q&A run."""
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get(self, request, pk):
+        d = get_object_or_404(Deal, pk=pk)
+        return Response({'runs': [qa_json(j) for j in d.jobs.filter(mode='qa').select_related('created_by')[:30]],
+                         'files_ready': d.files.filter(status='digested', archived_at__isnull=True).count(),
+                         'has_memo': bool(d.memo_html), 'models': list(settings.ANALYSIS_MODELS), 'default_model': settings.ANALYSIS_MODEL})
+
+    def post(self, request, pk):
+        if not can_edit(request.user):
+            return Response({'detail': 'Your role can view but not run analyses.'}, status=403)
+        d = get_object_or_404(Deal, pk=pk)
+        if d.jobs.filter(mode='qa', status__in=[Status.QUEUED, Status.RUNNING]).exists():
+            return Response({'detail': 'Questions are already being answered for this deal — wait for that run to finish.'}, status=409)
+        parts = [str(request.data.get('text') or '').strip()]
+        names = []
+        for up in request.FILES.getlist('files'):
+            if ext_of(up.name) not in QA_FILE_TYPES:
+                return Response({'detail': f'{up.name}: attach a PDF, Word, email (.eml) or text file.'}, status=400)
+            try:
+                parts.append(f'--- From the attached file "{up.name}" ---\n' + _qa_text(up))
+            except Exception as e:  # noqa: BLE001
+                return Response({'detail': str(e) if isinstance(e, ValueError) else f'{up.name}: could not be read ({e}).'}, status=400)
+            names.append(up.name)
+        text = '\n\n'.join(p for p in parts if p)
+        if len(text) < 10:
+            return Response({'detail': 'Paste the questions (or attach the emails) first.'}, status=400)
+        if not settings.ANTHROPIC_API_KEY:
+            return Response({'detail': 'The Claude API key is not set on the server.'}, status=400)
+        web = str(request.data.get('web', 'true')).lower() not in ('false', '0', 'off', 'no')
+        model = request.data.get('model') if request.data.get('model') in settings.ANALYSIS_MODELS else settings.ANALYSIS_MODEL
+        job = AnalysisJob.objects.create(deal=d, model=model, digest_model=settings.DIGEST_MODEL, mode='qa',
+                                         created_by=request.user if getattr(request.user, 'pk', None) else None,
+                                         instructions='IC questions & answers',
+                                         result={'input': text[:120000], 'files': names, 'web': web, 'memo_version': d.memos.count() or None})
+        return Response(qa_json(job), status=201)
+
+
+class DealQADetail(APIView):
+    def get(self, request, pk, jid):
+        j = get_object_or_404(AnalysisJob, pk=jid, deal_id=pk, mode='qa')
+        return Response(qa_json(j, full=True))
+
+    def delete(self, request, pk, jid):
+        if not can_edit(request.user):
+            return Response({'detail': 'Your role can view but not delete.'}, status=403)
+        j = get_object_or_404(AnalysisJob, pk=jid, deal_id=pk, mode='qa')
+        if j.status in (Status.QUEUED, Status.RUNNING):
+            j.status, j.error = Status.ERROR, 'Cancelled'
+            j.save(update_fields=['status', 'error'])
+            return Response(status=204)
+        j.delete()
+        return Response(status=204)
+
+
+class DealQAExport(APIView):
+    """GET <id>/qa/<jid>/pdf/ or /docx/ → the answers as a document named after the asset."""
+    def get(self, request, pk, jid, fmt):
+        from django.http import HttpResponse
+        from urllib.parse import quote
+        from . import memo_pdf, qa
+        j = get_object_or_404(AnalysisJob, pk=jid, deal_id=pk, mode='qa')
+        if j.status != Status.DONE:
+            return Response({'detail': 'The answers are not ready yet.'}, status=409)
+        d = j.deal
+        if fmt == 'pdf':
+            try:
+                body, ctype = memo_pdf.render(qa.document(d, j)), 'application/pdf'
+            except memo_pdf.PdfError as e:
+                return Response({'detail': str(e)}, status=503)
+        elif fmt == 'docx':
+            body, ctype = qa.docx_bytes(d, j), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        else:
+            body, ctype = qa.document(d, j).encode(), 'text/html'
+        name = qa.file_name(d, fmt)
+        resp = HttpResponse(body, content_type=ctype)
+        ascii_name = name.encode('ascii', 'ignore').decode().replace('"', '') or f'answers.{fmt}'
+        resp['Content-Disposition'] = f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(name)}'
+        resp['Access-Control-Expose-Headers'] = 'Content-Disposition'
+        return resp

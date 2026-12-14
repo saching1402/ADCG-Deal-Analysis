@@ -20,4 +20,7 @@ urlpatterns = [
     path('<uuid:pk>/memo/pdf/', views.DealMemoPdf.as_view()),
     path('<uuid:pk>/dashboard/', views.DealDashboard.as_view()),
     path('<uuid:pk>/free-space/', views.DealFreeSpace.as_view()),
+    path('<uuid:pk>/qa/', views.DealQA.as_view()),
+    path('<uuid:pk>/qa/<int:jid>/', views.DealQADetail.as_view()),
+    path('<uuid:pk>/qa/<int:jid>/<str:fmt>/', views.DealQAExport.as_view()),
 ]

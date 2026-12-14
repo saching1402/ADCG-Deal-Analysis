@@ -104,6 +104,7 @@ class DealFile(models.Model):
     role_set_by_user = models.BooleanField(default=False)
     readability = models.JSONField(default=dict, blank=True)  # local readability check at upload (extract.inspect)
     coverage = models.JSONField(default=dict, blank=True)  # {parts, ok, failed:[{label, why}], retried:[label]}
+    text_pages = models.JSONField(default=dict, blank=True)  # IC Q&A: {sha, pages:[{label, text}]} full text, extracted once
     error = models.TextField(blank=True)
     archived_at = models.DateTimeField(null=True, blank=True)  # original deleted to free space; fact sheet kept
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
@@ -127,7 +128,7 @@ class AnalysisJob(models.Model):
     framework_source = models.CharField(max_length=150, blank=True)  # '' = main framework; else the username whose personal copy scored it
     framework_config = models.JSONField(null=True, blank=True)       # snapshot of the framework config this run scored on
     allow_partial = models.BooleanField(default=False)  # deal lead chose to run despite unreadable files
-    mode = models.CharField(max_length=10, default='full')  # full | revise (comments only) | update (new files only)
+    mode = models.CharField(max_length=10, default='full')  # full | revise (comments only) | update (new files only) | qa (IC questions)
     result = models.JSONField(default=dict, blank=True)  # update runs: {files, summary, changes, version}
     instructions = models.TextField(blank=True)  # extra steer for this run (e.g. rationale for key risks)
     input_tokens = models.BigIntegerField(default=0)

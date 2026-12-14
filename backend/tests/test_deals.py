@@ -1,4 +1,5 @@
 import io
+import re
 import json
 
 import pytest
@@ -1005,3 +1006,61 @@ def test_unlisted_sponsor_is_assessed_not_given_a_low_placeholder():
     assert c['score'] is None and 'no information in the materials or public sources' in c['rationale']
     for t in ('buyout', 'cv', 'vg', 'fund'):
         assert 'MISSING INFORMATION' in P.framework(t) and 'GP / INVESTOR QUALITY OFF THE ADCG LISTS' in P.framework(t)
+
+
+@pytest.mark.django_db
+def test_ic_questions_answered_with_checked_sources(client, monkeypatch, settings):
+    """IC Q&A: questions are pulled from pasted emails, answered from the ORIGINAL file text + web, every quote and link
+    is checked (a made-up quote is flagged), the deal's status and jobs list are untouched, PDF-html and Word export."""
+    from apps.deals import qa
+    from apps.deals.models import AnalysisJob, DealFile
+    settings.ANTHROPIC_API_KEY = 'sk-test'
+    monkeypatch.setattr(engine, 'preflight', lambda: None)
+    did = client.post('/api/v1/deals/', {'name': 'Walter Co', 'track': 'cv'}, format='json').data['id']
+    d = Deal.objects.get(pk=did)
+    d.memo_html = '<div class="wrap"><h2>1 · Deal Overview</h2><p>Net leverage of 5.1x at close.</p></div>'
+    d.status = 'done'
+    d.save()
+    body = ('Customer retention\nGross revenue retention was 94% in FY2024 and 92% in FY2023.\n' + 'filler text ' * 50
+            + '\nEBITDA bridge\nAdjusted EBITDA grew to $41.8m in FY2024 from $35.2m in FY2023.')
+    f = DealFile.objects.create(deal=d, file=SimpleUploadedFile('cim.txt', body.encode()), name='cim.txt', sha256='x',
+                                status='digested', digest='# CIM\nGRR 94% (FY24).')
+    calls = []
+
+    def ask(job, **kw):
+        calls.append(kw['label'])
+        if kw['label'] == 'qa questions':
+            return '```json\n{"questions": [{"question": "What is gross revenue retention?", "asked_by": "Omar", "keywords": ["retention", "GRR"]},' \
+                   '{"question": "How did EBITDA develop?", "asked_by": "", "keywords": ["EBITDA"]}]}\n```'
+        text = kw['content'][-1]['text']
+        e1 = re.search(r'<excerpt id="(E\d+)"[^>]*>\n[^<]*retention was 94%', text).group(1)
+        kw['seen']['example.com/grr-benchmarks'] = 'GRR benchmarks'
+        return ('```json\n{"answers": [{"n": 1, "status": "answered", "headline": "GRR was 94% in FY2024 [S1].", "answer_md": "- FY24: 94% [S1]\\n- FY23: 92% [S1]",'
+                ' "visual": {"type": "bar", "title": "GRR", "unit": "%", "labels": ["FY23", "FY24"], "series": [{"name": "GRR", "values": [92, 94]}]},'
+                ' "gaps": "", "confidence": "high", "sources": [{"id": "S1", "kind": "excerpt", "ref": "' + e1 + '", "quote": "Gross revenue retention was 94% in FY2024 and 92% in FY2023"},'
+                ' {"id": "S2", "kind": "web", "ref": "https://www.example.com/grr-benchmarks/", "title": "", "quote": "median GRR 90%"}]},'
+                ' {"n": 2, "status": "answered", "headline": "EBITDA rose to $41.8m [S1].", "answer_md": "Up from $35.2m [S1].", "visual": null, "gaps": "",'
+                ' "confidence": "high", "sources": [{"id": "S1", "kind": "excerpt", "ref": "' + e1 + '", "quote": "EBITDA tripled to $99m"}]}]}\n```')
+    monkeypatch.setattr(engine, 'ask', ask)
+    r = client.post(f'/api/v1/deals/{did}/qa/', {'text': 'From: Omar\nWhat is GRR? Also how did EBITDA develop?'}, format='json')
+    assert r.status_code == 201, r.data
+    job = engine.claim_next()
+    assert job.mode == 'qa'
+    engine.run_job(job)
+    job.refresh_from_db()
+    assert job.status == 'done', job.error
+    d.refresh_from_db()
+    assert d.status == 'done'                                         # the memo's deal status is untouched
+    assert all(j['mode'] != 'qa' for j in client.get(f'/api/v1/deals/{did}/').data['jobs'])
+    a1, a2 = job.result['answers']
+    assert a1['asked_by'] == 'Omar' and all(s['verified'] for s in a1['sources']) and a1['confidence'] == 'high'
+    assert a1['sources'][0]['file'] == 'cim.txt' and a1['visual']['checked'] == 1
+    assert not a2['sources'][0]['verified'] and a2['confidence'] == 'low' and a2['unverified'] == 1
+    det = client.get(f'/api/v1/deals/{did}/qa/{job.id}/').data
+    assert '<svg' in det['answers'][0]['visual_html'] and '<li>' in det['answers'][0]['answer_html']
+    html_doc = client.get(f'/api/v1/deals/{did}/qa/{job.id}/html/').content.decode()
+    assert 'IC questions &amp; answers' in html_doc and '✓ checked' in html_doc and '⚠ not verified' in html_doc
+    monkeypatch.setattr(qa, 'chart_png', lambda svg: None)
+    w = client.get(f'/api/v1/deals/{did}/qa/{job.id}/docx/')
+    assert w.status_code == 200 and w.content[:2] == b'PK'
+    assert f.__class__.objects.get(pk=f.pk).text_pages['pages']      # full text cached on the file

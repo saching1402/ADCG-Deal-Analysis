@@ -109,7 +109,7 @@ CONTINUE = 'Continue exactly where you stopped. No preamble, no repetition — p
 
 
 def ask(job: AnalysisJob, *, model: str, system, content: list[dict], max_tokens: int,
-        searches: int = 0, label: str = '', think: bool = False) -> str:
+        searches: int = 0, label: str = '', think: bool = False, seen: dict | None = None) -> str:
     """One conversation turn, streamed. Follows pause_turn (web search). A reply cut off at max_tokens is CONTINUED
     (up to 3 more turns) instead of truncated; a reply with no text at all is retried once with twice the room."""
     if not settings.ANTHROPIC_API_KEY:
@@ -139,6 +139,13 @@ def ask(job: AnalysisJob, *, model: str, system, content: list[dict], max_tokens
         job.searches += n_search
         job.cost += cost
         pending.extend(resp.content)
+        if seen is not None:                 # web pages the search actually returned (IC Q&A checks links against these)
+            for b in resp.content:
+                if getattr(b, 'type', '') == 'web_search_tool_result' and isinstance(getattr(b, 'content', None), list):
+                    for r in b.content:
+                        if getattr(r, 'url', None):
+                            from .qa import url_key
+                            seen[url_key(r.url)] = getattr(r, 'title', '') or ''
         if resp.stop_reason == 'pause_turn':   # server tool paused the turn: resume it
             check_cancel(job)
             continue
@@ -205,7 +212,8 @@ def claim_next() -> AnalysisJob | None:
             return None
         job.status, job.started_at = Status.RUNNING, timezone.now()
         job.save(update_fields=['status', 'started_at'])
-        Deal.objects.filter(pk=job.deal_id).update(status=Status.RUNNING)
+        if job.mode != 'qa':          # IC Q&A runs beside the memo — the deal keeps its status
+            Deal.objects.filter(pk=job.deal_id).update(status=Status.RUNNING)
         return job
 
 
@@ -1081,6 +1089,8 @@ def run_job(job: AnalysisJob) -> None:
 
 def _run_job(job: AnalysisJob) -> None:
     deal = job.deal
+    if job.mode == 'qa':
+        return run_qa(job)
     try:
         if job.mode == 'revise':
             preflight()
@@ -1163,3 +1173,117 @@ def _run_job(job: AnalysisJob) -> None:
                ('Stopped — files need attention: ' if job.status == Status.BLOCKED else 'Analysis failed: ') + job.error[:500],
                actor=who, actor_name=f'{(who.full_name or who.username) if who else "system"} (analysis run)', deal=deal,
                ok=False, changes={'job': job.pk, 'cost': round(job.cost, 2)})
+
+
+# ── IC questions & answers (deal lead, 14-Dec-26) ─────────────────────────────────────────────────────────────
+QA_STEPS = ['qa_read', 'qa_search', 'qa_answer', 'qa_check']
+
+
+def run_qa(job: AnalysisJob) -> None:
+    """Answer the IC's questions from the materials + web without touching the memo or the deal's status."""
+    deal = job.deal
+    try:
+        preflight()
+        stage_qa(job)
+        job.status, job.stage, job.stage_detail = Status.DONE, 'done', ''
+    except Cancelled:
+        job.status, job.error = Status.ERROR, 'Cancelled'
+    except Exception as e:  # noqa: BLE001
+        log.exception('IC Q&A job %s failed', job.pk)
+        msg = str(e)
+        if 'credit balance' in msg.lower():
+            msg = 'The Claude Console account is out of credit — add credit at platform.claude.com → Billing, then try again.'
+        job.status, job.error = Status.ERROR, msg[:4000]
+    job.finished_at = timezone.now()
+    job.save(update_fields=['status', 'stage', 'stage_detail', 'error', 'finished_at', 'result'])
+    Deal.objects.filter(pk=deal.pk).update(total_cost=sum(AnalysisJob.objects.filter(deal=deal).values_list('cost', flat=True)))
+    from apps.audit.models import record
+    who = job.created_by
+    r = job.result or {}
+    if job.status == Status.DONE:
+        record('analysis.qa', f'IC questions answered: {len(r.get("answers") or [])} question(s) '
+               f'({sum(1 for a in r.get("answers") or [] if a.get("status") == "answered")} fully) — {job.model}, ${job.cost:.2f}',
+               actor=who, actor_name=f'{(who.full_name or who.username) if who else "system"} (IC Q&A)', deal=deal,
+               changes={'job': job.pk, 'cost': round(job.cost, 2), 'questions': len(r.get('answers') or [])})
+
+
+def stage_qa(job: AnalysisJob) -> None:
+    from . import qa
+    deal = job.deal
+    r = dict(job.result or {})
+    from . import fund_analytics as fa
+    track = deal.track_resolved if deal.track_resolved in ('buyout', 'cv', 'vg', 'fund') else 'buyout'
+    system = P.system_blocks(track)
+
+    # 1 — the questions
+    set_stage(job, 'qa_read', 'Reading the questions')
+    text = ask(job, model=settings.DIGEST_MODEL or job.model, system=P.QA_PARSE_SYSTEM, max_tokens=6000, label='qa questions',
+               content=[{'type': 'text', 'text': '<incoming>\n' + (r.get('input') or '')[:60000] + '\n</incoming>\n\n' + P.QA_PARSE_TASK}])
+    qs = [q for q in (parse_json(text).get('questions') or []) if isinstance(q, dict) and str(q.get('question') or '').strip()]
+    if not qs:
+        raise AnalysisError('No questions could be found in the text — paste the questions (or the emails) and try again.')
+    qs = qs[:qa.MAX_QUESTIONS]
+    for i, q in enumerate(qs, 1):
+        q['n'] = i
+    r['questions'] = qs
+    note(job, f'{len(qs)} question(s) found' + (f' from {len(set(q.get("asked_by") for q in qs if q.get("asked_by")))} people' if any(q.get('asked_by') for q in qs) else ''))
+
+    # 2 — the materials, full text, retrieved per question
+    set_stage(job, 'qa_search', 'Searching the data-room files')
+    files = list(deal.files.filter(status__in=['digested', 'partial'], archived_at__isnull=True))
+    chunks = qa.chunks_for(files)
+    idx = qa.Index(chunks)
+    note(job, f'Indexed {len(files)} file(s) — {len(chunks)} passages of the original documents')
+    memo = memo_text(deal.memo_html or '', 50000)
+    facts = {f.name: f.digest or '' for f in deal.files.filter(archived_at__isnull=True) if f.digest}
+    ctx = [P.materials_block(deal, list(deal.files.filter(status__in=['digested', 'partial'], archived_at__isnull=True)))]
+    ctx.append({'type': 'text', 'text': P.deal_brief(deal) + '\n\n<ic_memo>\n' + (memo or '(no memo yet)') + '\n</ic_memo>\n\n<research_dossier>\n'
+                + (deal.research or '')[:60000] + '\n</research_dossier>' + ('\n\n' + fa.brief(deal.analytics) if deal.analytics else ''),
+                'cache_control': {'type': 'ephemeral'}})
+
+    # 3 — answers, in batches
+    set_stage(job, 'qa_answer', 'Answering from the materials' + (' and the web' if r.get('web', True) else ''))
+    answers, seen, n_ex = [], {}, 0
+    for b in range(0, len(qs), qa.BATCH):
+        batch = qs[b:b + qa.BATCH]
+        check_cancel(job)
+        excerpts, lines = {}, []
+        for q in batch:
+            for i in idx.search(q['question'] + ' ' + ' '.join(q.get('keywords') or []), qa.EXCERPTS_PER_Q):
+                if any(v is chunks[i] for v in excerpts.values()):
+                    continue
+                n_ex += 1
+                eid = f'E{n_ex}'
+                excerpts[eid] = chunks[i]
+                if True:
+                    lines.append(f'<excerpt id="{eid}" file="{chunks[i]["file"]}" where="{chunks[i]["label"]}">\n{chunks[i]["text"]}\n</excerpt>')
+        set_stage(job, 'qa_answer', f'Answering questions {b + 1}–{b + len(batch)} of {len(qs)}')
+        ql = '\n'.join(f'{q["n"]}. {q["question"]}' + (f'  (asked by {q["asked_by"]})' if q.get('asked_by') else '') for q in batch)
+        out = ask(job, model=job.model, system=system, max_tokens=16000, label=f'qa answers {b + 1}',
+                  searches=(qa.WEB_PER_Q * len(batch) if r.get('web', True) else 0), seen=seen, think=True,
+                  content=ctx + [{'type': 'text', 'text': '<excerpts>\n' + ('\n\n'.join(lines) or '(no matching passages in the files)')
+                                  + '\n</excerpts>\n\n<questions>\n' + ql + '\n</questions>\n\n' + P.QA_ANSWER_TASK
+                                  + ('' if r.get('web', True) else '\nWeb search is OFF for this run — answer from the materials only.')}])
+        got = {int(a.get('n')): a for a in parse_json(out).get('answers') or [] if isinstance(a, dict) and str(a.get('n', '')).isdigit()}
+        for q in batch:
+            a = got.get(q['n']) or {'status': 'not_found', 'headline': 'Not answered in this run — please ask again.', 'answer_md': '', 'sources': []}
+            a.update(n=q['n'], question=q['question'], asked_by=q.get('asked_by') or '')
+            for k, s in enumerate(a.get('sources') or []):
+                s.setdefault('id', f'S{k + 1}')
+            # 4 — check every citation and chart against the text it claims to come from
+            qa.verify(a, excerpts, facts, memo, set(seen))
+            for s in a.get('sources') or []:
+                if s.get('kind') == 'web' and not s.get('title'):
+                    s['title'] = seen.get(qa.url_key(s.get('ref')), '')
+            a['answer_html'] = qa.md_html(a.get('answer_md') or '')
+            answers.append(a)
+        r['answers'] = answers
+        job.result = r
+        AnalysisJob.objects.filter(pk=job.pk).update(result=r)
+    set_stage(job, 'qa_check', 'Checking every source')
+    bad = sum(a.get('unverified') or 0 for a in answers)
+    total = sum(len(a.get('sources') or []) for a in answers)
+    note(job, f'Sources checked: {total - bad} of {total} confirmed in the documents / search results'
+              + (f'; {bad} marked "not verified"' if bad else ''))
+    r['checked'] = {'sources': total, 'unverified': bad}
+    job.result = r

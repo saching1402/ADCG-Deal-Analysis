@@ -1039,3 +1039,55 @@ _memo_tasks_core = memo_tasks
 
 def memo_tasks(track: str, sections: list[str]) -> list[tuple[str, str]]:  # noqa: F811 — the fund track has its own memo
     return fund_memo_tasks(sections) if track == 'fund' else _memo_tasks_core(track, sections)
+
+
+# ── IC questions & answers (deal lead, 14-Dec-26) ─────────────────────────────────────────────────────────────
+QA_PARSE_SYSTEM = """\
+You pull investment-committee questions out of pasted emails, notes or documents. Precise and literal."""
+
+QA_PARSE_TASK = """\
+Above is what the deal lead received from IC members (or others) after sharing the IC memo — pasted emails, a thread,
+notes or a document. List EVERY distinct question or request for information in it:
+- keep each question's wording (fix only obvious typos; turn an instruction such as "pls share the churn by cohort" into
+  a question); split a message that asks several things into separate questions; merge exact duplicates (keep both
+  askers); ignore greetings, signatures, disclaimers and quoted earlier replies that are not questions;
+- "asked_by": the sender's name when the text shows it (email From / signature / "X asked"), else "";
+- "keywords": 4–10 search terms to find the answer in a data room (metric names, synonyms, document types, years,
+  e.g. "churn, retention, NRR, cohort, customer losses, 2024").
+Reply with ONE fenced ```json block only: {"questions": [{"question", "asked_by", "keywords": []}]}"""
+
+QA_ANSWER_TASK = """\
+Answer each question in <questions> for the investment committee. Sources, in this order: the <excerpts> (passages
+from the ORIGINAL data-room files, each with an id), the per-file fact sheets in <materials>, the IC memo, the research
+dossier, and — where the materials do not settle it or a fact should be confirmed independently — web search.
+
+ABSOLUTE RULES — nothing may be invented:
+- Every figure, name, date and claim must come from a source you cite. Cite inline as [S1], [S2] … and list the sources.
+- Each source carries an EXACT quote (5–40 words, copied character for character, no paraphrase) that contains the fact:
+  {"id": "S1", "kind": "excerpt", "ref": "E12", "quote": "…"}  — a passage from <excerpts> (preferred for materials);
+  {"id": "S2", "kind": "factsheet", "ref": "<file name>", "quote": "…"}  — words from that file's fact sheet;
+  {"id": "S3", "kind": "memo", "quote": "…"}  — words from the IC memo;
+  {"id": "S4", "kind": "web", "ref": "<the exact URL from your search results>", "title": "<page title>", "quote": "…"}.
+  The app checks every quote against the text and every URL against the search results; anything that does not match
+  is shown as NOT VERIFIED, so quote exactly and only cite pages you actually opened in the search results.
+- Where documents disagree, show both with their dates / basis (a short dated reconciliation) and say which applies.
+- If neither the materials nor the web answer it: status "not_found", say exactly what is missing and who could answer
+  (the sponsor / management / the model, a specific DD report). If only part is answered: status "partial". Never
+  fill a gap with an estimate presented as fact; an ESTIMATE must be labelled as such with its working.
+
+HOW TO ANSWER (IC-grade, specific, easy to read — not one-liners):
+- "headline": the direct answer in 1–2 sentences with the key number(s) and citations.
+- "answer_md": the detail in short markdown — 1–3 short paragraphs and/or bullets; a markdown table where numbers are
+  compared (years, segments, cases); what it means for the investment case in one line.
+- "visual": when a picture makes the answer clearer (a trend over years, a split, plan vs actual, a comparison), give
+  {"type": "bar" | "line", "title", "unit" ("%", "x", "$m"…), "labels": [...], "series": [{"name", "values": [numbers]}],
+  "source_note": "Source: <file / page> [S1]"} — numbers copied from the cited sources only; or {"type": "table",
+  "title", "columns": [...], "rows": [[...]], "source_note"}; else null. Never chart anything you did not cite.
+- "gaps": what is still unknown / to confirm with the sponsor, in one or two lines ("" if nothing).
+- "confidence": "high" (stated directly in the materials or a primary source), "medium" (derived or one source),
+  "low" (indirect / partial).
+- Follow the framework's stances (e.g. the CV pricing stance) and the reconciliation rule.
+
+Reply with ONE fenced ```json block only:
+{"answers": [{"n": <question number>, "status": "answered" | "partial" | "not_found", "headline", "answer_md",
+  "visual": {...} | null, "gaps", "confidence", "sources": [...]}]}"""

@@ -1,6 +1,7 @@
 import CriteriaTab from '../components/CriteriaTab'
 import { ActivityFeed } from './ActivityPage'
 import MemoReader from '../components/MemoReader'
+import ICQA from '../components/ICQA'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { marked } from 'marked'
@@ -15,7 +16,7 @@ import FilePicker from '../components/FilePicker'
 import { Logo } from '../components/Logo'
 import { type UploadItem, nameKey, rejectedText, replaceFile, uploadAll } from '../lib/upload'
 
-const TABS = [['memo', 'IC memo'], ['criteria', 'Criteria'], ['scorecard', 'Scorecard'], ['risk', 'Risk review'], ['research', 'Research dossier'], ['files', 'Files'], ['runs', 'Runs'], ['activity', 'Activity']] as const
+const TABS = [['memo', 'IC memo'], ['qa', 'IC Q&A'], ['criteria', 'Criteria'], ['scorecard', 'Scorecard'], ['risk', 'Risk review'], ['research', 'Research dossier'], ['files', 'Files'], ['runs', 'Runs'], ['activity', 'Activity']] as const
 
 export default function DealPage({ id, tab }: { id: string; tab: string }) {
   const qc = useQueryClient()
@@ -112,6 +113,7 @@ export default function DealPage({ id, tab }: { id: string; tab: string }) {
       </div>
 
       {tab === 'memo' && <MemoTab d={d} onRun={d.can_edit && !running ? () => setRerun(true) : undefined} />}
+      {tab === 'qa' && <ICQA d={d} />}
       {tab === 'criteria' && <CriteriaTab d={d} />}
       {tab === 'scorecard' && <ScorecardTab d={d} />}
       {tab === 'research' && <ResearchTab d={d} />}
@@ -316,9 +318,11 @@ function MemoTab({ d, onRun }: { d: DealDetail; onRun?: () => void }) {
         <button className="btn btn-sm btn-primary" onClick={downloadPdf} disabled={pdf.busy}>{pdf.busy ? 'Preparing PDF…' : 'Download PDF'}</button>
         <button className="btn btn-sm" onClick={download}>Download HTML</button>
         {d.has_dashboard && <button className="btn btn-sm" onClick={downloadDashboard} disabled={dash}>{dash ? 'Preparing…' : 'Track-record dashboard'}</button>}
+        <button className="btn btn-sm" onClick={() => document.getElementById('ic-qa')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>IC Q&amp;A ↓</button>
       </div>
       {pdf.err && <div className="err-box" style={{ marginBottom: 10 }}>Couldn't create the PDF: {pdf.err}</div>}
       <MemoReader d={d} html={data.html} memoId={v?.id ?? null} isLatest={!old && !unfinished} frameRef={frame} />
+      {!old && <div className="qa-below"><ICQA d={d} compact /></div>}
     </div>
   )
 }

@@ -200,6 +200,25 @@ reputation, litigation) and scored like the lists would; `scoring.apply_gp_tiers
 sources") and NO LONGER falls back to `unlisted_score` — no evidence = null with a clear note.
 Revise includes the data-room fact sheets when the comments touch figures (`FIGURE_TALK`) or `job.result.with_materials`.
 Migration 0029 queued the Walter CV memo revise with the deal lead's comment (no-op if the deal isn't found).
+IC QUESTIONS & ANSWERS (deal lead, 14-Dec-26, every framework): after the memo goes to the IC, the deal lead pastes the
+members' questions (whole emails fine) or attaches .pdf/.docx/.eml/.txt (read locally, not stored) → `POST <id>/qa/`
+{text, files[], web, model} → `AnalysisJob.mode='qa'` (never touches the deal's status / memo; excluded from the deal's
+`jobs`, the pipeline's running list and the "already running" checks) → `engine.run_qa` / `stage_qa`: qa_read (Haiku
+splits the text into questions + asker + search keywords, ≤40) → qa_search (`qa.page_texts` = FULL text of every
+data-room file per PDF page / slide / 40-row sheet block, cached in `DealFile.text_pages` {sha, pages}, migration 0030;
+`qa.Index` BM25 → ≤7 excerpts per question, ≤3 per file) → qa_answer (batches of 5; materials fact sheets + memo text +
+research dossier + fund analytics brief cached, the excerpts, web search 3/question; `P.QA_ANSWER_TASK`: headline, answer_md
+with a table where numbers compare, optional visual {bar|line|table}, gaps, confidence, sources with EXACT quotes, kinds
+excerpt|factsheet|memo|web) → qa_check (`qa.verify`: quote must be in that excerpt / file / fact sheet / memo — normalised,
+"…" fragments in order; a web URL must be one the search returned (`ask(seen=…)` collects them); chart values checked
+against the cited text; unverified sources lower the confidence and show "⚠ not verified"). Output: `GET <id>/qa/` runs,
+`<id>/qa/<jid>/` full (answer_html via `qa.md_html`, escaped; visual_html via `qa.chart_svg` / `table_html`), DELETE (cancels
+a queued/running one), `<id>/qa/<jid>/pdf|docx|html/` (`qa.document` → `memo_pdf.render`; `qa.docx_bytes` with charts as
+PNG via headless Chromium `qa.chart_png`, else a data table). UI `components/ICQA.tsx`: deal tab "IC Q&A" + the same panel
+under the latest memo ("IC Q&A ↓" in the memo toolbar): 4-step explainer, big paste box + attach, web toggle, model,
+live progress steps, run chips (answered / partly / not found), KPI strip, question index, answer cards (status +
+confidence pills, headline, detail, chart, "Still to confirm", sources with ✓/⚠; a file source opens the original at the
+page), Download PDF / Word. Audit `analysis.qa`.
 RESUME (27-Nov-26): `engine.resumable` — if the previous full run failed at integrate / score / memo within 7 days, every live
 file is still `digested` and none was uploaded since, the next run reuses the opportunity summary, research and risk
 review and starts at the business-plan step (logged "Resuming the run of …"). `fa.from_files` uses `DealFile.name`.
