@@ -89,7 +89,7 @@ def recent_costs() -> dict:
 class DealList(APIView):
     def get(self, request):
         qs = Deal.objects.annotate(n_files=Count('files')).defer('research', 'memo_html', 'scorecard')
-        running = {j.deal_id: job_json(j) for j in AnalysisJob.objects.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode='qa')}
+        running = {j.deal_id: job_json(j) for j in AnalysisJob.objects.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode__in=['qa', 'bench'])}
         return Response({'deals': [row(d, running.get(d.id)) for d in qs], 'meta': meta(), 'can_edit': can_edit(request.user)})
 
     def post(self, request):
@@ -135,14 +135,14 @@ def criteria_basis(d: Deal) -> dict | None:
 class DealDetail(APIView):
     def get(self, request, pk):
         d = get_object_or_404(Deal, pk=pk)
-        out = row(d, job_json(d.jobs.exclude(mode='qa').first()))
+        out = row(d, job_json(d.jobs.exclude(mode__in=['qa', 'bench']).first()))
         out.update({'notes': d.notes, 'recommendation': d.recommendation, 'facts': d.facts, 'summary': d.summary,
                     'scorecard': d.scorecard, 'research': d.research, 'sources': d.sources,
                     'risk_review': d.risk_review, 'risk_items': d.risk_items,
                     'has_memo': bool(d.memo_html), 'memo_count': d.memos.count(),
                     'has_dashboard': bool(d.analytics), 'analytics_summary': (d.analytics or {}).get('overall') or None,
                     'last_memo_at': d.memos.values_list('created_at', flat=True).first(), 'files': [file_json(f, check_missing=True) for f in d.files.all()],
-                    'jobs': [job_json(j) for j in d.jobs.exclude(mode='qa')[:10]], 'can_edit': can_edit(request.user),
+                    'jobs': [job_json(j) for j in d.jobs.exclude(mode__in=['qa', 'bench'])[:10]], 'can_edit': can_edit(request.user),
                     'open_comments': d.comments.filter(status='open').count(),
                     'criteria_basis': criteria_basis(d),
                     'meta': meta()})
@@ -249,7 +249,7 @@ class DealAnalyze(APIView):
         d = get_object_or_404(Deal, pk=pk)
         if not settings.ANTHROPIC_API_KEY:
             return Response({'detail': 'Set ANTHROPIC_API_KEY in the Railway service variables to run analyses.'}, status=400)
-        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode='qa').exists():
+        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode__in=['qa', 'bench']).exists():
             return Response({'detail': 'An analysis is already running for this deal.'}, status=409)
         paused = usage.credit_guard()
         if paused and not request.data.get('override_credit'):
@@ -538,7 +538,7 @@ class DealUpdate(APIView):
         new = list(d.files.filter(archived_at__isnull=True).exclude(status='digested').values_list('name', flat=True))
         if not new:
             return Response({'detail': 'There are no new files to fold in — add files first.'}, status=400)
-        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode='qa').exists():
+        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode__in=['qa', 'bench']).exists():
             return Response({'detail': 'An analysis is already running for this deal.'}, status=409)
         paused = usage.credit_guard()
         if paused and not request.data.get('override_credit'):
@@ -563,7 +563,7 @@ class DealRevise(APIView):
         n = d.comments.filter(status='open').count()
         if not n:
             return Response({'detail': 'Add at least one comment to the memo first.'}, status=400)
-        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode='qa').exists():
+        if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode__in=['qa', 'bench']).exists():
             return Response({'detail': 'An analysis is already running for this deal.'}, status=409)
         paused = usage.credit_guard()
         if paused and not request.data.get('override_credit'):
@@ -701,3 +701,25 @@ class DealQAExport(APIView):
         resp['Content-Disposition'] = f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(name)}'
         resp['Access-Control-Expose-Headers'] = 'Content-Disposition'
         return resp
+
+
+class DealBenchmarks(APIView):
+    """POST → look up the fund's vintage-year quartile thresholds again (fund deals; ~1–3 min, no full re-run).
+    GET → the latest refresh {status, stage_detail, error, result}."""
+    def get(self, request, pk):
+        j = AnalysisJob.objects.filter(deal_id=pk, mode='bench').first()
+        return Response({'job': None if not j else {'id': j.id, 'status': j.status, 'stage_detail': j.stage_detail, 'error': j.error,
+                                                    'result': j.result, 'finished_at': j.finished_at, 'cost': round(j.cost, 2)}})
+
+    def post(self, request, pk):
+        if not can_edit(request.user):
+            return Response({'detail': 'Your role can view but not run analyses.'}, status=403)
+        d = get_object_or_404(Deal, pk=pk)
+        if (d.track_resolved or d.track) != 'fund':
+            return Response({'detail': 'Vintage quartiles apply to fund manager evaluations only.'}, status=400)
+        if d.jobs.filter(mode='bench', status__in=[Status.QUEUED, Status.RUNNING]).exists():
+            return Response({'detail': 'Already looking up the benchmarks for this fund.'}, status=409)
+        job = AnalysisJob.objects.create(deal=d, model=settings.ANALYSIS_MODEL, digest_model=settings.DIGEST_MODEL, mode='bench',
+                                         created_by=request.user if getattr(request.user, 'pk', None) else None,
+                                         instructions='Refresh vintage-year quartile benchmarks', result={})
+        return Response({'job': {'id': job.id, 'status': job.status}}, status=201)

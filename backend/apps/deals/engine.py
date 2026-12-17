@@ -212,7 +212,7 @@ def claim_next() -> AnalysisJob | None:
             return None
         job.status, job.started_at = Status.RUNNING, timezone.now()
         job.save(update_fields=['status', 'started_at'])
-        if job.mode != 'qa':          # IC Q&A runs beside the memo — the deal keeps its status
+        if job.mode not in SIDE_MODES:    # IC Q&A / benchmark refresh run beside the memo — the deal keeps its status
             Deal.objects.filter(pk=job.deal_id).update(status=Status.RUNNING)
         return job
 
@@ -519,12 +519,11 @@ def stage_integrate(job: AnalysisJob, files) -> None:
         deal.analytics = fa.dumps(fa.compute({'deals': meta['deals'], 'funds': meta.get('funds') or [],
                                               'source': 'the deal schedule in the data room (extracted)'}))
         note(job, f'Track-record analytics computed from {len(deal.analytics.get("deals") or [])} extracted deals')
-    if fund and deal.analytics and not deal.analytics.get('funds') and meta.get('funds'):
-        deal.analytics['funds'] = meta['funds']
     if fund:   # vintage-year quartiles: the model supplies the benchmark thresholds, the app places each fund
-        funds = (deal.analytics or {}).get('funds') or meta.get('funds') or []
+        funds = fa.merge_funds((deal.analytics or {}).get('funds'), meta.get('funds'), manager=deal.sponsor or deal.name)
         if funds:
-            deal.analytics = dict(deal.analytics or {}, funds=funds)
+            deal.analytics = dict(deal.analytics or {}, funds=funds,
+                                  benchmarks=[b for b in meta.get('benchmarks') or [] if isinstance(b, dict)])
             q = fa.benchmark(funds, meta.get('benchmarks') or [])
             deal.analytics['quartiles'] = fa.dumps(q)
             s = q['summary']
@@ -1091,6 +1090,8 @@ def _run_job(job: AnalysisJob) -> None:
     deal = job.deal
     if job.mode == 'qa':
         return run_qa(job)
+    if job.mode == 'bench':
+        return run_bench(job)
     try:
         if job.mode == 'revise':
             preflight()
@@ -1287,3 +1288,56 @@ def stage_qa(job: AnalysisJob) -> None:
               + (f'; {bad} marked "not verified"' if bad else ''))
     r['checked'] = {'sources': total, 'unverified': bad}
     job.result = r
+
+
+SIDE_MODES = ('qa', 'bench')
+
+
+def run_bench(job: AnalysisJob) -> None:
+    """Fund deals: look up the vintage-year quartile thresholds again (materials first, then the web), re-place every
+    fund, and refresh the quartile block in the memo and the dashboard — no full re-run."""
+    from . import fund_analytics as fa
+    deal = job.deal
+    try:
+        preflight()
+        files = list(deal.files.filter(status__in=['digested', 'partial'], archived_at__isnull=True))
+        a = fa.refresh(dict(deal.analytics or {}), files, manager=deal.sponsor or deal.name)   # re-read the workbooks with the latest parser
+        funds = fa.merge_funds(a.get('funds'), manager=deal.sponsor or deal.name)
+        if not funds:
+            raise AnalysisError('No funds with a vintage or performance were found in the track record — nothing to benchmark.')
+        set_stage(job, 'bench', f'Looking up vintage quartiles for {len(funds)} fund(s)')
+        flist = '\n'.join(f'- {f["fund"]}: vintage {f.get("vintage") or "?"}, net IRR {f.get("net_irr")}, net TVPI {f.get("net_tvpi")}, '
+                          f'DPI {f.get("dpi")}, manager claims "{f.get("quartile") or ""}"' for f in funds)
+        track = 'fund'
+        out = ask(job, model=job.model, system=P.system_blocks(track), max_tokens=12000, label='benchmarks', think=True,
+                  searches=14, content=([P.materials_block(deal, files)] if files else []) + [{'type': 'text', 'text':
+                  P.deal_brief(deal) + '\n\n<funds>\n' + flist + '\n</funds>\n\n' + P.BENCH_TASK}])
+        meta = parse_json(out)
+        bm = [b for b in meta.get('benchmarks') or [] if isinstance(b, dict)]
+        q = fa.benchmark(funds, bm)
+        q['peer_group'] = q['peer_group'] or meta.get('peer_group') or ''
+        a.update(funds=funds, benchmarks=bm, quartiles=fa.dumps(q))
+        deal.analytics = a
+        s = q['summary']
+        note(job, f'Vintage quartiles: {s["rated"]} of {s["funds"]} funds placed; {s["top_quartile"]} top quartile'
+                  + (f'; no benchmark for {", ".join(map(str, s["no_benchmark"]))}' if s['no_benchmark'] else ''))
+        fields = ['analytics', 'updated_at']
+        if deal.memo_html:
+            html_ = fa.strip_div(deal.memo_html, '<div class="fa fa-q">')
+            new = insert_quartiles(html_, deal.analytics)
+            new = re.sub(r'<!--fa-->.*?<!--/fa-->', lambda _: fa.memo_block(deal.analytics), new, count=1, flags=re.S)
+            if new != deal.memo_html:
+                deal.memo_html = new
+                fields.append('memo_html')
+                from .models import MemoVersion
+                last = deal.memos.order_by('-created_at').first()
+                MemoVersion.objects.create(deal=deal, job=job, html=new, model=job.model, adcg_score=getattr(last, 'adcg_score', None),
+                                           band=getattr(last, 'band', '') or '', framework_version=getattr(last, 'framework_version', None))
+        deal.save(update_fields=fields)
+        job.result = {'benchmarks': len(bm), 'rated': s['rated'], 'funds': s['funds']}
+        job.status, job.stage, job.stage_detail = Status.DONE, 'done', ''
+    except Exception as e:  # noqa: BLE001
+        log.exception('benchmark job %s failed', job.pk)
+        job.status, job.error = Status.ERROR, str(e)[:4000]
+    job.finished_at = timezone.now()
+    job.save(update_fields=['status', 'stage', 'stage_detail', 'error', 'finished_at', 'result'])

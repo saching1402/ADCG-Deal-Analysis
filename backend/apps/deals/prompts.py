@@ -891,6 +891,9 @@ Finish with ONE fenced ```json block:
    "region", "entry": "YYYY-MM-DD", "exit": "YYYY-MM-DD|null", "invested", "realized", "unrealized", "moic", "irr"}.
    "fund" = the fund that made the investment, named as in "funds" below ('Fund II', 'GGS I') — never a sheet or table
    title such as 'Summary of Investments'; where the materials disagree, use the PPM / track-record page and say so.
+   "lead" = the MANAGER'S OWN partner / professional who led the deal (a person's name) — never the seller, a
+   co-investor, a co-sponsor or management ("Founder/Management", "Stone Point", "XXXLutz" are not deal leads); null
+   when the materials don't name one. A fund-level line ("Fund IX", "Value Building Partners I") is not a deal.
    The descriptive fields (fund, sector, deal lead, region, dates) ALWAYS — from the PPM, case studies, deal pages and
    fact sheets — because the app joins them onto the parsed schedule, which often lacks them; null when not stated.
    The money fields ONLY when the TRACK-RECORD ANALYTICS block says no schedule could be parsed (numbers as given)],
@@ -1091,3 +1094,18 @@ HOW TO ANSWER (IC-grade, specific, easy to read — not one-liners):
 Reply with ONE fenced ```json block only:
 {"answers": [{"n": <question number>, "status": "answered" | "partial" | "not_found", "headline", "answer_md",
   "visual": {...} | null, "gaps", "confidence", "sources": [...]}]}"""
+
+
+BENCH_TASK = """\
+Find the VINTAGE-YEAR QUARTILE thresholds for each of the manager's funds listed in <funds>, so the app can place each
+fund in its quartile (the app does the placing — you only supply thresholds).
+- First look in <materials>: the manager's own benchmark pages (e.g. "Cambridge Associates top quartile", "Burgiss",
+  "Preqin") — use them when current and for the right peer group, origin "materials".
+- Otherwise search the web for the narrowest published peer group that fits the strategy (e.g. "US buyout", "global
+  large buyout", "Europe mid-market buyout") for EACH vintage year: Cambridge Associates benchmark statistics, Burgiss /
+  MSCI, Preqin, PitchBook benchmarks, Invest Europe, ILPA / pension-fund board reports that reprint the quartiles.
+  Note the as-of quarter. Several funds can share one source.
+- Thresholds: net IRR (uq, med, lq), net TVPI (uq, med, lq), DPI (uq, med, lq) — only numbers you actually found; a
+  threshold you could not find = null. NEVER estimate or interpolate.
+Reply with ONE fenced ```json block: {"peer_group": "...", "benchmarks": [{"fund", "vintage", "peer_group", "source",
+"as_of", "origin": "materials|web", "url", "note", "net_irr": {"uq", "med", "lq"}, "net_tvpi": {...}, "dpi": {...}}]}"""

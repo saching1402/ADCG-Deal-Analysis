@@ -349,7 +349,20 @@ the fund table, entry before vintage, stray units) → job log, `fa.brief` (mode
 "Data checks" panel on the dashboard Companies tab. Text columns must hold words: a header such as "Fund Investment ($)"
 never maps to fund (`NUMERIC_HDR`), a text column that is mostly numbers is dropped (`_text_cols_ok`), numeric values never
 become labels (`_is_num`); a title that contains a fund gives just the fund ("Fund III Schedule of Investments" → "Fund III").
-`fa.VERSION` 4 (older analytics rebuilt on dashboard open). Dashboard
+CD&R FIXES (deal lead, 17-Dec-26): fund-level lines are never companies (`FUND_ROW`: 'Fund IX', 'Value Building
+Partners I (s)', 'CD&R Fund VIII, L.P.' → skipped + data check); a fund label needs a fund NUMBER (`FUNDISH`, so a section
+'Fund Currency Options' is not a fund); a 'lead' column must hold the manager's PEOPLE (`person_like`, `_lead_ok` on deal
+and attribute tables — sellers / co-investors such as 'Weiss Family', 'Roper Technologies', 'Founder/Management' drop
+the column with a data check; model-supplied non-person leads cleared); `_fund_table` rejects a sheet that repeats one fund
+down the rows and rows without net IRR / TVPI / DPI; `merge_funds` = one row per fund from the workbook fund table + the
+materials (PPM), blanks filled, empty ones dropped; `canon_fund` treats the manager's initials as the manager (CD&R Fund
+VIII → Fund VIII); `benchmark` ignores 'not found' entries (no thresholds); analytics keep raw `benchmarks`; `recompute`
+re-places quartiles from the merged funds (`bm_from_rows` for older runs). `fa.VERSION` 5 (older analytics rebuilt on
+dashboard open). REFRESH VINTAGE QUARTILES: `POST <id>/benchmarks/` (fund deals) → `AnalysisJob.mode='bench'`
+(`engine.SIDE_MODES` with 'qa': never touches deal status, excluded from the deal's jobs) → `engine.run_bench`: `fa.refresh`
+the workbooks, `P.BENCH_TASK` (materials first, then web, 14 searches; thresholds never estimated) → quartiles re-placed,
+the memo's quartile block (`<!--fa-q-->` markers / `fa.strip_div` for older memos) and `<!--fa-->` analytics block replaced
+→ new MemoVersion. Memo toolbar button "Refresh vintage quartiles" (polls `GET <id>/benchmarks/`). Dashboard
 quality rules: IBM Plex Sans (tabular figures) + Source Serif 4 loaded from Google Fonts, amounts scaled to millions,
 filters / columns / tabs shown only when the data exists, fund cards = deal funds ∪ fund table (net IRR/TVPI/DPI + Q pill),
 quartiles rendered natively (`quartiles()` — KPI strip, table with Q pills and thresholds, band charts), company drawer =

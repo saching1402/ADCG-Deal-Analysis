@@ -225,8 +225,36 @@ def _row_dict(r, m: dict) -> dict:
 
 MONEY = ('invested', 'realized', 'unrealized', 'total', 'ev', 'ent_rev', 'ent_ebitda', 'ent_netdebt', 'cur_rev', 'cur_ebitda',
          'cur_ev', 'cur_netdebt')
-FUNDISH = re.compile(r'\bfund\b|\bfund[s]?\s+[ivx\d]+|^\s*[a-z][\w&.\- ]{0,40}\s+\b[ivx]{1,4}\b(\s*,?\s*l\.?\s?p\.?)?\s*$|'
-                     r'\b(co-?invest\w*|continuation vehicle|annex|opportunities)\b', re.I)
+FUNDISH = re.compile(r'\bfunds?\s+([ivx]{1,5}|\d{1,2})\b|^\s*[a-z][\w&.\- ]{0,40}\s+\b[ivx]{1,4}\b(\s*,?\s*l\.?\s?p\.?)?\s*$|'
+                     r'\b(co-?invest\w*|continuation vehicle|annex|opportunities)\b.*\b([ivx]{1,5}|\d{1,2})\b', re.I)
+# a ROW that is a fund, not a company ('Fund IX', 'Value Building Partners I (s)', 'CD&R Fund XII, L.P.')
+FUND_ROW = re.compile(r'^\s*((the\s+)?[\w&.\-]+\s+){0,5}?(fund|funds|partners|capital|investors|opportunities|equity|vehicle|annex)'
+                      r'(\s+[\w&.\-]+){0,2}?\s+([ivx]{1,5}|\d{1,2})\b(\s*[,\-]?\s*(l\.?\s?p\.?|scsp|\(s\)|\(a\)|\(b\)|-a|-b))*\s*$'
+                      r'|^\s*funds?\s+([ivx]{1,5}|\d{1,2})\b', re.I)
+PERSON_BAD = re.compile(r'\b(group|capital|partners|partnership|technolog\w*|family|management|founders?|holdings?|inc|llc|l\.?p\.?|ltd|'
+                        r'gmbh|plc|co-?invest\w*|investors?|sponsor|fund|equity|ventures?|bank|corp\w*|company|industries|'
+                        r'lutz|chairman|ceo|board|other|n/?a|various|team)\b', re.I)
+
+
+def person_like(v) -> bool:
+    """A deal lead is a person ('Nate Sleeper', 'J. Smith / K. Lee', 'DB') — not a seller, co-investor or company."""
+    t = str(v or '').strip()
+    if not t or _is_num(t) or PERSON_BAD.search(t) or len(t) > 60:
+        return False
+    for part in re.split(r'\s*(?:/|&|,|;| and )\s*', t):
+        w = [x for x in part.split() if x]
+        if not w:
+            continue
+        if len(w) == 1 and re.fullmatch(r'[A-Z]{2,4}|[A-Z]\.?[A-Z]\.?', w[0]):      # initials
+            continue
+        if not (1 <= len(w) <= 4 and all(re.fullmatch(r"[A-Z][\w'.\-]*\.?|[A-Z]\.|(van|von|de|da|del|di|la|le|bin|al)", x) for x in w)):
+            return False
+        if len(w) == 1 and len(w[0]) > 3 and not re.fullmatch(r'[A-Z][a-z]+', w[0]):
+            return False
+    return True
+
+
+_NOTES: list[str] = []
 NOT_FUND = re.compile(r'summary|schedule|total|investments?$|portfolio|track record|overview|realized|realised|unrealized|unrealised', re.I)
 FOOTNOTE = re.compile(r'\s*(\(\d{1,2}\)|\[\d{1,2}\]|\*+|\^\d+|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)\s*$')
 NOTE_ROW = re.compile(r'^\s*(subsequent|note|notes|footnote|source|sources|memo|includes?|excludes?|represents?|as of|past performance|'
@@ -277,6 +305,20 @@ def _skip(name: str) -> bool:
             or not re.search(r'[a-zA-Z]{2}', name) or bool(re.search(r'\b(sub-?)?totals?\b\s*$', name, re.I)))
 
 
+def _lead_ok(rows, hi: int, m: dict) -> dict:
+    """The 'lead' column must hold the manager's deal partners — not sellers, co-investors or companies."""
+    if 'lead' in m:
+        vals = [str(r[m['lead']]).strip() for r in rows[hi + 1:hi + 200] if m['lead'] < len(r) and r[m['lead']] not in (None, '')]
+        if vals and sum(person_like(v) for v in vals) < 0.6 * len(vals):
+            hdr = str(rows[hi][m['lead']] or 'lead')
+            note = (f'The "{hdr}" column holds firm / seller names (e.g. {", ".join(sorted(set(vals))[:3])}), not deal partners '
+                    '— not used for deal-lead attribution')
+            if note not in _NOTES:
+                _NOTES.append(note)
+            m = {k: v for k, v in m.items() if k != 'lead'}
+    return m
+
+
 def _deal_table(rows) -> list[dict]:
     """The deal schedule on one sheet. Fund section rows ('Fund II', 'Gemspring Capital Fund I, L.P.') and '<fund> Total'
     rows assign the fund to the deals under / above them; realised / unrealised section rows give the status; footnote
@@ -292,6 +334,7 @@ def _deal_table(rows) -> list[dict]:
         return []
     _, hi, m = best
     m = _text_cols_ok(rows, hi, dict(m))
+    m = _lead_ok(rows, hi, m)
     unit = _unit(rows, hi)
     out, blank, cur_fund, cur_status, block = [], 0, '', '', []
     header_names = {_norm(rows[hi][i]) for i in m.values() if i < len(rows[hi])}
@@ -329,6 +372,9 @@ def _deal_table(rows) -> list[dict]:
             continue
         if _skip(name):
             continue
+        if FUND_ROW.match(name):     # a fund-level line (e.g. a fund summary block), not a portfolio company
+            _NOTES.append(f'"{name}" looks like a fund, not a company — left out of the deal schedule')
+            continue
         d['name'] = name
         for k in MONEY:
             if d.get(k) is not None:
@@ -357,7 +403,7 @@ def _attr_table(rows) -> list[dict]:
     for hi, r in enumerate(rows[:40]):
         m = _map_header(r, SYN)
         if 'name' in m:
-            m = _text_cols_ok(rows, hi, m)
+            m = _lead_ok(rows, hi, _text_cols_ok(rows, hi, m))
         if 'name' in m and len(set(m) & set(ATTR)) >= 2:
             out = []
             unit = _unit(rows, hi)
@@ -501,6 +547,12 @@ def canon_fund(name, funds: list[str], manager: str = '') -> str:
     mgr = set(_fsig(manager)[1]) | (set.intersection(*[set(_fsig(f)[1]) for f in funds]) if len(funds) > 1 else set())
     n, w = _fsig(name)
     wr = [x for x in w if x not in mgr]
+    mw = _fsig(manager)[1]
+    init = ''.join(x[0] for x in mw)
+    for k in range(len(wr), 0, -1):          # 'CD&R Fund VIII' with manager 'Clayton, Dubilier & Rice' → the initials are the manager
+        if init and ''.join(wr[:k]) == init:
+            wr = wr[k:]
+            break
     hits = []
     for f in funds:
         fn, fw = _fsig(f)
@@ -517,6 +569,9 @@ def _fund_table(rows) -> list[dict]:
     for hi, r in enumerate(rows[:40]):
         m = _map_header(r, FUND_SYN)
         if 'fund' in m and ({'net_irr', 'net_tvpi', 'dpi'} & set(m)) and len(m) >= 3:
+            names = [str(rr[m['fund']]).strip() for rr in rows[hi + 1:hi + 60] if m['fund'] < len(rr) and rr[m['fund']] not in (None, '')]
+            if not names or len(set(names)) < 0.6 * len(names):     # one fund repeated down the rows = a deal schedule, not a fund table
+                continue
             out = []
             for rr in rows[hi + 1:hi + 40]:
                 name = str(rr[m['fund']] if m['fund'] < len(rr) else '' or '').strip()
@@ -525,6 +580,8 @@ def _fund_table(rows) -> list[dict]:
                         break
                     continue
                 g = lambda f: rr[m[f]] if f in m and m[f] < len(rr) else None
+                if _skip(name) or not (_pct(g('net_irr')) is not None or _num(g('net_tvpi')) is not None or _num(g('dpi')) is not None):
+                    continue
                 vint = g('vintage')
                 out.append({'fund': name[:60], 'vintage': int(_num(vint)) if _num(vint) and 1980 < _num(vint) < 2100 else None,
                             'size': _num(g('size')), 'invested': _num(g('invested')), 'gross_irr': _pct(g('gross_irr')),
@@ -573,8 +630,29 @@ def _cashflows(rows, names: set[str]) -> dict[str, list[tuple[dt.date, float]]]:
     return {}
 
 
+def merge_funds(*lists, manager: str = '') -> list[dict]:
+    """One row per fund from the workbook's fund table and the materials (PPM / track-record page): same fund (by its
+    number and series) merged, blanks filled from the next source; rows with no vintage and no performance dropped."""
+    out: list[dict] = []
+    for lst in lists:
+        for f in lst or []:
+            if not isinstance(f, dict) or _blank(f.get('fund')) or _is_num(f.get('fund')):
+                continue
+            name = canon_fund(str(f['fund']).strip()[:60], [o['fund'] for o in out], manager)
+            o = next((o for o in out if o['fund'] == name or nkey(o['fund']) == nkey(name)), None)
+            if o is None:
+                out.append({**f, 'fund': name})
+            else:
+                for k, v in f.items():
+                    if _blank(o.get(k)) and not _blank(v):
+                        o[k] = v
+    keep = lambda f: any(f.get(k) not in (None, '') for k in ('vintage', 'net_irr', 'net_tvpi', 'dpi', 'size'))
+    return [f for f in out if keep(f)]
+
+
 def read_workbook(data: bytes) -> dict:
     import openpyxl
+    _NOTES.clear()
     wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     sheets = [(ws.title, _rows(ws)) for ws in wb.worksheets]
     checks: list[str] = []
@@ -592,6 +670,7 @@ def read_workbook(data: bytes) -> dict:
             cfs = _cashflows(rows, names)
             if cfs:
                 break
+    checks += list(dict.fromkeys(_NOTES))
     return {'deals': deals, 'funds': funds, 'cashflows': cfs, 'sheet': src, 'attrs': attrs, 'checks': checks}
 
 
@@ -945,7 +1024,8 @@ def _claimed(q) -> int | None:
 def benchmark(funds: list[dict], benchmarks: list[dict], as_of: dt.date | None = None) -> dict:
     """Place every fund in its vintage-year quartile for each metric. Returns {peer_group, rows[], summary{}}."""
     as_of = as_of or dt.date.today()
-    bm = [b for b in benchmarks or [] if isinstance(b, dict)]
+    bm = [b for b in benchmarks or [] if isinstance(b, dict)
+          and any(_thr(b, k, pct) for k, _, pct in QMETRICS)]      # 'not found' entries carry no thresholds → ignored
     by_fund = {_fund_key(b.get('fund')): b for b in bm if b.get('fund')}
     by_vint = {}
     for b in bm:
@@ -1063,7 +1143,7 @@ def quartile_block(q: dict) -> str:
     if s['no_benchmark']:
         gap = ('<div class="gap"><b>No vintage benchmark found for:</b> ' + ', '.join(_esc(x) for x in s['no_benchmark'])
                + '. Quartile not assessed — ask the manager for its benchmark or obtain Cambridge / Burgiss / Preqin data.</div>')
-    return '<div class="fa fa-q">' + head + table + figs + gap + '</div>'
+    return '<!--fa-q--><div class="fa fa-q">' + head + table + figs + gap + '</div><!--/fa-q-->'
 
 
 def quartile_brief(q: dict) -> str:
@@ -1475,8 +1555,8 @@ def theme_block(a: dict) -> str:
 
 
 
-VERSION = 4
-KEEP = ('funds', 'quartiles', 'map', 'themes', 'manager', 'team', 'checks')
+VERSION = 5
+KEEP = ('map', 'themes', 'manager', 'team', 'checks', 'benchmarks')
 
 
 def verify(deals: list[dict], funds: list[dict], checks: list[str]) -> list[str]:
@@ -1522,7 +1602,7 @@ def recompute(src: dict | None, a: dict, extra: list[dict] | None = None, manage
             d['name'] = clean_name(d.get('name'))
     else:
         return a
-    src['funds'] = src.get('funds') or a.get('funds') or []
+    src['funds'] = merge_funds(src.get('funds'), a.get('funds'), manager=manager)
     fnames = [f['fund'] for f in src['funds'] if isinstance(f, dict) and f.get('fund')]
     extra = [dict(x, fund=canon_fund(x.get('fund'), fnames, manager)) for x in (extra or []) if isinstance(x, dict)]
     checks = list(src.get('checks') or [])
@@ -1534,7 +1614,19 @@ def recompute(src: dict | None, a: dict, extra: list[dict] | None = None, manage
                           + ('materials used (the workbook label came from a sheet name)' if 'sheet' in str(d.get('_fund_src')) else 'workbook used'))
             if 'sheet' in str(d.get('_fund_src')):
                 d['fund'] = theirs
+    extra = [dict(x, lead='' if not person_like(x.get('lead')) else x.get('lead')) for x in extra]
     enrich(src['deals'], extra + from_map(a.get('map')), fields=ATTR + ('theme', 'playbook'))
+    before = len(src['deals'])
+    src['deals'] = [d for d in src['deals'] if not FUND_ROW.match(str(d.get('name') or ''))]
+    if len(src['deals']) < before:
+        checks.append(f'{before - len(src["deals"])} fund-level line(s) (e.g. "Fund IX") left out of the company schedule')
+    odd = sorted({d['lead'] for d in src['deals'] if not _blank(d.get('lead')) and not person_like(d['lead'])})
+    if odd:
+        checks.append(f'Deal-lead values that are firms / sellers, not partners, were cleared: {", ".join(odd[:6])}'
+                      + ('…' if len(odd) > 6 else ''))
+        for d in src['deals']:
+            if not _blank(d.get('lead')) and not person_like(d['lead']):
+                d['lead'] = ''
     for d in src['deals']:
         d['fund'] = canon_fund(d.get('fund'), fnames, manager)
         if _blank(d.get('sector')) and not _blank(d.get('theme')):    # a portfolio theme stands in for a missing sector
@@ -1543,8 +1635,27 @@ def recompute(src: dict | None, a: dict, extra: list[dict] | None = None, manage
     src['checks'] = verify(src['deals'], src['funds'], checks)
     out = dumps(compute(src))
     out.update({k: a[k] for k in KEEP if a.get(k)})
+    bm = a.get('benchmarks') or bm_from_rows(a.get('quartiles'))
+    if out.get('funds'):          # quartiles re-placed from the merged fund list (workbook + materials)
+        q = benchmark(out['funds'], bm)
+        q['peer_group'] = q['peer_group'] or (a.get('quartiles') or {}).get('peer_group', '')
+        out['quartiles'] = dumps(q)
+    elif a.get('quartiles'):
+        out['quartiles'] = a['quartiles']
     out['data_checks'] = src['checks']
     out['v'] = VERSION
+    return out
+
+
+def bm_from_rows(q: dict | None) -> list[dict]:
+    """Benchmark thresholds back out of stored quartile rows (older runs did not keep the raw list)."""
+    out = []
+    for r in (q or {}).get('rows') or []:
+        b = dict(r.get('benchmark') or {})
+        thr = {k: (m.get('thr') or None) for k, m in (r.get('metrics') or {}).items()}
+        if not any(thr.values()):
+            continue
+        out.append({**b, 'fund': r.get('fund'), 'vintage': r.get('vintage'), **{k: v for k, v in thr.items() if v}})
     return out
 
 
@@ -1564,3 +1675,19 @@ def refresh(a: dict, files, manager: str = '') -> dict:
 def dumps(a: dict) -> dict:
     """JSON-safe copy for the model field."""
     return json.loads(json.dumps(a, default=str))
+
+
+def strip_div(html_: str, start: str) -> str:
+    """Remove the <div> that starts with `start` (matching nested divs), and its <!--fa-q--> markers if any."""
+    i = html_.find(start)
+    if i < 0:
+        return html_
+    depth, j = 0, i
+    for m in re.finditer(r'<div\b|</div>', html_[i:]):
+        depth += 1 if m.group(0) != '</div>' else -1
+        if depth == 0:
+            j = i + m.end()
+            break
+    else:
+        return html_
+    return html_[:i].removesuffix('<!--fa-q-->') + html_[j:].removeprefix('<!--/fa-q-->')

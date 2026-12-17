@@ -1064,3 +1064,67 @@ def test_ic_questions_answered_with_checked_sources(client, monkeypatch, setting
     w = client.get(f'/api/v1/deals/{did}/qa/{job.id}/docx/')
     assert w.status_code == 200 and w.content[:2] == b'PK'
     assert f.__class__.objects.get(pk=f.pk).text_pages['pages']      # full text cached on the file
+
+
+def test_cdr_style_workbook_fund_rows_sellers_and_quartiles(tmp_path):
+    """CD&R-style workbook: fund-level lines among the companies, a section label that merely contains 'Fund', a 'Lead'
+    column of sellers / co-investors, a deal sheet with a repeated Fund + Net IRR header, and the real fund table."""
+    import openpyxl
+    from apps.deals import fund_analytics as fa
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Track Record'
+    ws.append(['Company', 'Sector', 'Lead', 'Invested', 'Total Value', 'Gross MOIC', 'Gross IRR'])
+    ws.append(['CD&R Fund VIII, L.P.'])
+    for n, sec, lead, inv, val in (('Agilent', 'Healthcare', 'Weiss Family', 100, 300), ('Brakes', 'Consumer/Retail', 'Littlejohn', 200, 250),
+                                   ('Covetrus', 'Healthcare', 'The Sterling Group', 150, 120), ('Dun', 'Industrials', 'Roper Technologies', 90, 200)):
+        ws.append([n, sec, lead, inv, val, val / inv, 0.2])
+    ws.append(['Fund Currency Options'])
+    ws.append(['Fund IX', '', '', 1107, 19543, 17.65, 0.278])
+    ws.append(['Value Building Partners I (s)', '', '', 3310, 6452, 1.95, 0.18])
+    ds = wb.create_sheet('Deal returns'); ds.append(['Fund', 'Company', 'Net IRR'])
+    for _ in range(6):
+        ds.append(['Fund VIII', 'x', None])
+    ft = wb.create_sheet('Fund performance'); ft.append(['Fund', 'Vintage', 'Net IRR', 'Net TVPI', 'DPI'])
+    ft.append(['Fund VIII', 2009, '18%', 2.2, 2.1]); ft.append(['Fund IX', 2014, '21%', 2.5, 1.6])
+    p = tmp_path / 'tr.xlsx'; wb.save(p)
+    r = fa.read_workbook(p.read_bytes())
+    names = [d['name'] for d in r['deals']]
+    assert names == ['Agilent', 'Brakes', 'Covetrus', 'Dun'], names
+    assert all(d['fund'] in ('CD&R Fund VIII, L.P.',) for d in r['deals'])
+    assert all(not d.get('lead') for d in r['deals'])                       # sellers are not deal leads
+    assert [f['fund'] for f in r['funds']] == ['Fund VIII', 'Fund IX']
+    assert any('not deal partners' in c for c in r['checks'])
+    bm = [{'fund': 'Fund VIII', 'vintage': 2009, 'peer_group': 'US large buyout', 'source': 'Cambridge Associates', 'net_tvpi': {'uq': 2.0, 'med': 1.7, 'lq': 1.4},
+           'net_irr': {'uq': '16%', 'med': '12%', 'lq': '8%'}}, {'fund': 'Fund X', 'source': 'not found'}]
+    a = fa.recompute(r, {'benchmarks': bm}, [{'name': 'Agilent', 'lead': 'Nate Sleeper'}, {'name': 'Brakes', 'lead': 'Stone Point; Other Co-Investors'}],
+                     manager='Clayton, Dubilier & Rice')
+    by = {d['name']: d for d in a['deals']}
+    assert by['Agilent']['lead'] == 'Nate Sleeper' and not by['Brakes'].get('lead')
+    assert all(d['fund'] == 'Fund VIII' for d in a['deals'])                 # mapped onto the fund table's name
+    rows = a['quartiles']['rows']
+    assert [x['fund'] for x in rows] == ['Fund VIII', 'Fund IX'] and rows[0]['q'] == 1 and rows[1]['benchmark'] is None
+    assert fa.person_like('J. Smith / K. Lee') and not fa.person_like('Founder/Management') and not fa.person_like('XXXLutz')
+
+
+@pytest.mark.django_db
+def test_benchmark_refresh_job_replaces_the_quartile_block(client, monkeypatch, settings):
+    from apps.deals import fund_analytics as fa
+    from apps.deals.models import AnalysisJob, MemoVersion
+    monkeypatch.setattr(engine, 'preflight', lambda: None)
+    did = client.post('/api/v1/deals/', {'name': 'CD&R Fund XIII', 'track': 'fund'}, format='json').data['id']
+    d = Deal.objects.get(pk=did)
+    funds = [{'fund': 'Fund VIII', 'vintage': 2009, 'net_irr': 0.18, 'net_tvpi': 2.2, 'dpi': 2.1}]
+    old_q = fa.dumps(fa.benchmark([{'fund': 'Fund VIII'}] * 3, []))
+    d.track_resolved, d.analytics = 'fund', {'deals': [], 'funds': funds * 3, 'quartiles': old_q, 'v': fa.VERSION}
+    d.memo_html = '<div class="wrap"><h2>3 · Track Record</h2>' + fa.quartile_block(old_q).replace('<!--fa-q-->', '').replace('<!--/fa-q-->', '') + '<p>Text.</p></div>'
+    d.save()
+    MemoVersion.objects.create(deal=d, html=d.memo_html, model='m')
+    monkeypatch.setattr(engine, 'ask', lambda job, **kw: '```json\n{"peer_group": "US buyout", "benchmarks": [{"fund": "Fund VIII", "vintage": 2009, '
+                        '"source": "Cambridge Associates", "origin": "web", "net_tvpi": {"uq": 2.0, "med": 1.7, "lq": 1.4}, "net_irr": {"uq": "16%", "med": "12%", "lq": "8%"}}]}\n```')
+    assert client.post(f'/api/v1/deals/{did}/benchmarks/').status_code == 201
+    job = engine.claim_next(); engine.run_job(job); job.refresh_from_db()
+    assert job.status == 'done', job.error
+    d.refresh_from_db()
+    rows = d.analytics['quartiles']['rows']
+    assert len(rows) == 1 and rows[0]['q'] == 1
+    assert d.memo_html.count('fa-q"') == 1 and 'Cambridge Associates' in d.memo_html and '<p>Text.</p>' in d.memo_html
+    assert d.memos.count() == 2 and d.status != 'running'

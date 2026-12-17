@@ -204,6 +204,24 @@ function MemoTab({ d, onRun }: { d: DealDetail; onRun?: () => void }) {
   const [pick, setPick] = useState<number | null>(null)       // a version chosen from History
   const [pdf, setPdf] = useState<{ busy: boolean; err: string }>({ busy: false, err: '' })
   const [dash, setDash] = useState(false)
+  const qcl = useQueryClient()
+  const isFund = (d.track_resolved || d.track) === 'fund'
+  const { data: bench } = useQuery({
+    queryKey: ['bench', d.id], enabled: isFund,
+    queryFn: async () => (await api.get<{ job: { status: string; stage_detail: string; error: string; result: { rated?: number; funds?: number } } | null }>(`/deals/${d.id}/benchmarks/`)).data.job,
+    refetchInterval: q => (q.state.data && ['queued', 'running'].includes(q.state.data.status) ? 4000 : false),
+  })
+  const benchBusy = !!bench && ['queued', 'running'].includes(bench.status)
+  const wasBusy = useRef(false)
+  useEffect(() => {
+    if (wasBusy.current && !benchBusy) { void qcl.invalidateQueries({ queryKey: ['deal', d.id] }); void qcl.invalidateQueries({ queryKey: ['memo', d.id] }) }
+    wasBusy.current = benchBusy
+  }, [benchBusy, d.id, qcl])
+  async function refreshBench() {
+    if (!window.confirm('Re-read the track-record workbooks and look up the vintage-year quartiles again (materials first, then the web)? About 1–3 minutes, ~$0.20–0.60. The memo\'s track-record section and the dashboard are refreshed; nothing else changes.')) return
+    try { await api.post(`/deals/${d.id}/benchmarks/`); void qcl.invalidateQueries({ queryKey: ['bench', d.id] }) }
+    catch (e) { setPdf({ busy: false, err: errorText(e) }) }
+  }
   const job = d.jobs[0]
   const inFlight = d.status === 'running' || d.status === 'queued'
   const unfinished = !!job && job.status !== 'done' && !(job.status === 'error' && job.error === 'Cancelled' && !inFlight)
@@ -318,6 +336,9 @@ function MemoTab({ d, onRun }: { d: DealDetail; onRun?: () => void }) {
         <button className="btn btn-sm btn-primary" onClick={downloadPdf} disabled={pdf.busy}>{pdf.busy ? 'Preparing PDF…' : 'Download PDF'}</button>
         <button className="btn btn-sm" onClick={download}>Download HTML</button>
         {d.has_dashboard && <button className="btn btn-sm" onClick={downloadDashboard} disabled={dash}>{dash ? 'Preparing…' : 'Track-record dashboard'}</button>}
+        {isFund && d.can_edit && <button className="btn btn-sm" onClick={refreshBench} disabled={benchBusy}
+          title={bench?.status === 'error' ? bench.error : bench?.status === 'done' ? `Last refresh: ${bench.result?.rated ?? 0} of ${bench.result?.funds ?? 0} funds placed` : 'Look up vintage-year quartiles again'}>
+          {benchBusy ? 'Refreshing quartiles…' : 'Refresh vintage quartiles'}</button>}
         <button className="btn btn-sm" onClick={() => document.getElementById('ic-qa')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>IC Q&amp;A ↓</button>
       </div>
       {pdf.err && <div className="err-box" style={{ marginBottom: 10 }}>Couldn't create the PDF: {pdf.err}</div>}
