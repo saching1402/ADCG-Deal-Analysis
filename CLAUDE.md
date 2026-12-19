@@ -238,6 +238,11 @@ MAIN version (note "Approved X's proposal") and drops their copy if identical. U
 (Main framework / My framework · View main · Reset to main · Propose to main), same in the ADCG preferences panel;
 Account page "Framework change requests" (admin approve/reject with reply; others see status / withdraw). The Claude
 skills follow the MAIN framework only — nothing on the site writes to them.
+STANDING RULE (deal lead, 20-Dec-26): every change to a framework, the memo, the flow or the analysis rules made here is
+mirrored in his Claude skills (adcg-buyout-skill, adcg-cv-skill, adcg-venture-growth-skill, adcg-fund-manager-evaluation)
+in the same session via `propose_skills` — audited and brought fully in line on 20-Dec-26 (CV pricing stance, reconcile
+rule, missing information / unlisted GPs, workbook + CD&R track-record checks, quartile search, IC follow-up questions).
+Edits made by people on the Framework tab (weights, criteria, GP tiers) are NOT pushed to the skills automatically.
 ADCG PREFERENCES (`Framework` key `house`, defaults `defaults.HOUSE_CONFIG`) — NOT a fourth framework in the UI: each
 framework page has an "ADCG preferences" subsection (`FrameworkPage` `PrefsSection`, the ones whose `applies` include it)
 and a glossy red "ADCG preferences" pill centred in the tab bar on the Framework tab (static next to + New deal under 1100px) opens the shared editor as a slide-out
