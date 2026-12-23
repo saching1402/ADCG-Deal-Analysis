@@ -748,7 +748,7 @@ def test_update_with_new_files_only(client, monkeypatch):
     assert r.status_code == 202 and r.data['mode'] == 'update'
     job = engine.claim_next(); engine.run_job(job); job.refresh_from_db()
     assert job.status == 'done', job.error
-    assert [c for c in calls if not c.startswith('digest')] == ['update', 'revise score', 'revise memo']
+    assert [c for c in calls if not c.startswith('digest') and c != 'returns'] == ['update', 'revise score', 'revise memo']
     assert sum(c.startswith('digest') for c in calls) >= 1
     d = Deal.objects.get(pk=did)
     assert 'EBITDA 45.0' in d.memo_html and 'old model' not in d.memo_html and 'Untouched.' in d.memo_html
@@ -1185,3 +1185,56 @@ def test_worker_survives_crash_refills_slots_and_restart(client, monkeypatch, se
     AppSetting.objects.filter(key='worker').update(value={'at': timezone.now().isoformat(), 'slots': 1})
     h = client.get(f'/api/v1/deals/{b.id}/').json()['jobs'][0]['health']
     assert h['state'] == 'stalled'
+
+
+def test_net_returns_recomputed_on_adcg_terms_from_a_comment(client, monkeypatch):
+    """A comment with ADCG's own fee terms → the app recomputes net returns from the gross cases, the memo shows them,
+    the model-vs-PPM differences are listed and the score is re-assessed (deal lead, 23-Dec-26)."""
+    from apps.deals import returns as RT
+    r = RT.net_from_gross(2.6, 4.3, 0.015, 0.20, 0.08)
+    assert 2.0 < r['net_moic'] < 2.6 and 0.15 < r['net_irr'] < 0.25 and r['carry'] > 0
+    assert RT.net_from_gross(1.2, 4.3, 0.015, 0.20, 0.08)['carry'] == 0          # below the hurdle → no carry
+    monkeypatch.setattr(engine, 'preflight', lambda: None)
+    monkeypatch.setattr(engine, 'ask', fake_ask)
+    did = client.post('/api/v1/deals/', {'name': 'Smart Managed Solutions', 'track': 'buyout'}, format='json').data['id']
+    f = SimpleUploadedFile('PPM.txt', ('Gross 2.6x 25% IRR, net 2.3x / 21% after feeder fees 2% / 20% / 8%. ' * 20).encode())
+    client.post(f'/api/v1/deals/{did}/files/', {'file': f}, format='multipart')
+    client.post(f'/api/v1/deals/{did}/analyze/', {}, format='json')
+    job = engine.claim_next(); engine.run_job(job); job.refresh_from_db()
+    assert job.status == 'done', job.error
+    d = Deal.objects.get(pk=did)
+    d.memo_html = d.memo_html.replace('<h2>5 · Value Creation Plan</h2>', '<h2>5 · Value Creation Plan</h2><h2>6 · Financials and Business Plan</h2><p>x</p>'
+                                      '<h2>8 · Returns Analysis and Independent Sensitivities</h2><p>Net 2.3x / 21% (PPM).</p>', 1)
+    d.save()
+    client.post(f'/api/v1/deals/{did}/comments/', {'text': "ADCG's fees: 1.5% management fee and 20% carry over an 8% hurdle."}, format='json')
+    seen = {}
+
+    def ask(job, **kw):
+        c = json.dumps(kw['content'])
+        seen[kw['label']] = c
+        if kw['label'] == 'returns':
+            assert '1.5% management fee' in c and '<materials' in c
+            return '```json\n' + json.dumps({
+                'cases': [{'name': 'Sponsor base', 'gross_moic': '2.9x', 'gross_irr': '28%', 'hold_years': 4.3,
+                           'net_moic_materials': '2.3x', 'net_irr_materials': '21%', 'basis': 'PPM feeder', 'source': 'PPM p.41'}],
+                'materials_fees': {'mgmt_fee': '2%', 'carry': '20%', 'hurdle': '8%', 'basis': 'feeder'},
+                'adcg_fees': {'mgmt_fee': '1.5%', 'carry': '20%', 'hurdle': '8%', 'catch_up': True, 'source': 'deal lead comment'},
+                'model_vs_cim': [{'item': 'FY26 EBITDA', 'model': '£10.9m', 'im': '£10.6m', 'diff': '+£0.3m', 'note': 'model is pro forma'}]}) + '\n```'
+        if kw['label'] == 'revise score':
+            assert 'NET RETURNS CHANGED' in c and 'ADCG net' in c
+            data = dict(Deal.objects.get(pk=did).scorecard); data['changes'] = []
+            return '```json\n' + json.dumps(data) + '\n```'
+        assert 'NET RETURNS CHANGED' in c
+        return '```html\n<h2>8 · Returns Analysis and Independent Sensitivities</h2><p>ADCG net returns rise.</p>\n```\n```json\n{"responses": []}\n```'
+    monkeypatch.setattr(engine, 'ask', ask)
+    assert client.post(f'/api/v1/deals/{did}/revise/', {}, format='json').status_code == 202
+    job = engine.claim_next(); engine.run_job(job); job.refresh_from_db()
+    assert job.status == 'done', job.error
+    d = Deal.objects.get(pk=did)
+    case = d.returns['cases'][0]
+    assert case['adcg_net_moic'] > case['net_moic_materials'] and d.returns['adcg_terms']['fee'] == 0.015
+    assert '# Net returns (computed by the app)' in d.research
+    m = d.memo_html
+    assert m.count('<!--rt-->') == 1 and 'ADCG net on negotiated terms' in m and 'ADCG returns rise' not in m
+    assert m.index('8 · Returns Analysis') < m.index('<!--rt-->') and 'Model vs IM / PPM' in m
+    assert m.index('6 · Financials and Business Plan') < m.index('<!--mvc-->') < m.index('8 · Returns Analysis')

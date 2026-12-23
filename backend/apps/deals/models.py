@@ -59,6 +59,7 @@ class Deal(models.Model):
     facts = models.JSONField(default=list, blank=True)
     # Fund Manager Evaluation: track-record analytics computed by the app from the portfolio workbook (fund_analytics)
     analytics = models.JSONField(default=dict, blank=True)
+    returns = models.JSONField(default=dict, blank=True)  # app-computed net returns on ADCG's terms + model vs IM (returns.py)
     summary = models.JSONField(default=dict, blank=True)     # engine summary (sections, vjr, marquee…)
     scorecard = models.JSONField(default=dict, blank=True)   # full deal JSON (criteria + rationales)
     research = models.TextField(blank=True)                  # research dossier (markdown)

@@ -231,6 +231,19 @@ run with no logged step for 20 min as stalled. `POST <id>/restart/` cancels the 
 (digests kept; `resumable` reuses summary/research/risk when it stopped later); a cancelled run finishing late never
 overwrites the new run's deal status. UI: `RunNotice` at the top of the progress card (blue waiting / amber stuck / red
 failed) with one action: Start again · Restart from here · Try again (from here) + "Change files or settings…".
+NET RETURNS ON ADCG'S TERMS (deal lead, 23-Dec-26 — SMART memo repeated the PPM feeder's net returns although his
+comment gave ADCG's 1.5% / 20% over 8% terms): `returns.py` — the model only EXTRACTS (`P.RETURNS_TASK`, label `returns`:
+gross cases from the model / PPM, the materials' fee basis, ADCG's own terms ONLY when the deal lead states them in notes /
+instructions / comments (latest wins), and `model_vs_cim` differences); the APP computes ADCG's net MOIC / IRR
+(`net_from_gross`: yearly fee on invested capital, carry on total profit with full catch-up once the post-fee IRR clears the
+hurdle, never below it) → `Deal.returns` (migration 0031), "# Net returns (computed by the app)" appended to `deal.research`,
+headline fact "Net to ADCG" (src App). `engine.stage_returns` runs after integrate (non-fund, with files) and in revise when a
+comment talks fees / carry / hurdle / net returns (`RT.FEE_TALK`), an update brings a model / returns change, or
+`job.result.returns_refresh`; then `RETURNS_SCORE_NOTE` (re-score returns / fees / alignment criteria) and
+`RETURNS_REVISE_NOTE` (rewrite key facts, §1, §8, Pros & Cons, Recommendation with the app's figures). `RT.insert` puts the
+returns table (`<!--rt-->`, ADCG net vs materials net, Δ, assumptions) under the §8 Returns heading and the model-vs-IM / PPM
+table (`<!--mvc-->`) under §6 — memo and revise. Fail-soft: the step never stops a run. REVISE_SCORE_TASK: comments or new
+information that change facts MUST flow into the scores. Migration 0032 queued the SMART revise with the deal lead's comment.
 Prompts in `prompts.py`; framework + materials are prompt-cached.
 
 ## Frameworks (editable, versioned — Framework tab)

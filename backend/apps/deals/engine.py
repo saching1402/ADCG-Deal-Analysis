@@ -34,6 +34,7 @@ from .models import AnalysisJob, Deal, DealFile, Stage, Status
 from .roles import guess_role
 from . import extract
 from . import fund_analytics as fa
+from . import returns as RT
 from .scoring import ScoringError, score, score_header
 
 log = logging.getLogger('apps.deals')
@@ -424,6 +425,61 @@ def collect_sources(existing, listed, *texts) -> list:
 
 
 INTEGRATION_HEAD = '\n\n---\n\n# Business plan, actuals & reconciliation\n\n'
+RETURNS_HEAD = '\n\n---\n\n# Net returns (computed by the app)\n\n'
+
+
+def fee_sources(deal: Deal, job: AnalysisJob) -> str:
+    """Everything the deal lead said that can carry ADCG's own fee terms: notes, run instructions, every comment (oldest first)."""
+    rows = []
+    if deal.notes:
+        rows.append(f'Deal notes: {deal.notes}')
+    if job.instructions:
+        rows.append(f'Run instructions: {job.instructions}')
+    for c in deal.comments.order_by('created_at'):
+        rows.append(f'Comment #{c.pk} ({timezone.localtime(c.created_at):%d %b %Y}, {c.status}): {c.text}'
+                    + (f' [on: "{c.quote[:200]}"]' if c.quote else ''))
+    return '\n'.join(rows)
+
+
+def stage_returns(job: AnalysisJob, deal: Deal, files, system) -> bool:
+    """Extract the returns cases / fee terms / model-vs-IM differences (model) and compute ADCG's nets (app).
+    Writes deal.returns and a "Net returns (computed by the app)" section at the end of deal.research. True if done."""
+    if (deal.track_resolved or 'buyout') == 'fund' or not files:
+        return False
+    try:
+        text = ask(job, model=job.model, system=system, max_tokens=8000, label='returns',
+                   content=[P.materials_block(deal, files), {'type': 'text', 'text': P.deal_brief(deal)
+                            + '\n\n<deal_lead_statements>\n' + fee_sources(deal, job) + '\n</deal_lead_statements>\n\n' + P.RETURNS_TASK}])
+        data = RT.compute(parse_json(text))
+    except Cancelled:
+        raise
+    except Exception as e:   # never let the returns step stop a run
+        log.warning('returns step failed for job %s: %s', job.pk, e)
+        note(job, f'Returns cases not extracted ({str(e)[:160]}) — net returns as the materials state them')
+        return False
+    deal.returns = data
+    t0 = data.get('adcg_terms')
+    if t0 and data['cases'] and data['cases'][0].get('adcg_net_moic') is not None:   # headline fact: what ADCG earns
+        c0 = data['cases'][0]
+        fact = {'k': 'Net to ADCG', 'v': f'{RT._x(c0["adcg_net_moic"])} / {RT._p(c0.get("adcg_net_irr"))}', 'src': 'App',
+                'note': f'{c0["name"]}, on ADCG\'s terms ({RT.terms_text(t0)}); materials: {RT._x(c0.get("net_moic_materials"))} / {RT._p(c0.get("net_irr_materials"))}'}
+        facts = [f for f in (deal.facts or []) if isinstance(f, dict) and f.get('k') != 'Net to ADCG']
+        deal.facts = (facts[:5] + [fact]) if len(facts) >= 6 else facts + [fact]
+        deal.save(update_fields=['facts'])
+    base = deal.research.split(RETURNS_HEAD)[0]
+    b = RT.brief(data)
+    deal.research = base + (RETURNS_HEAD + b if b else '')
+    deal.save(update_fields=['returns', 'research', 'updated_at'])
+    t = data.get('adcg_terms')
+    if t and data['cases']:
+        c = data['cases'][0]
+        note(job, f'Net returns recomputed on ADCG\'s terms ({RT.terms_text(t)}): {c["name"]} {RT._x(c.get("adcg_net_moic"))} / '
+                  f'{RT._p(c.get("adcg_net_irr"))} vs {RT._x(c.get("net_moic_materials"))} / {RT._p(c.get("net_irr_materials"))} in the materials')
+    elif data['cases']:
+        note(job, f'{len(data["cases"])} returns case(s) taken from the materials (no ADCG-specific fee terms given)')
+    if data.get('model_vs_cim'):
+        note(job, f'Model vs IM / PPM: {len(data["model_vs_cim"])} difference(s) listed in §6')
+    return True
 
 
 
@@ -505,6 +561,9 @@ def stage_integrate(job: AnalysisJob, files) -> None:
     part = re.sub(r'```json.*?```', '', text, flags=re.S).strip()
     deal.research = independent + INTEGRATION_HEAD + part
     refresh_headline(job, deal, meta)
+    if not fund:   # returns cases + ADCG's own fee terms (notes / instructions / comments) → nets computed by the app
+        set_stage(job, 'integrate', 'Returns — gross cases, fee terms and model vs IM / PPM')
+        stage_returns(job, deal, files, P.system_blocks(deal.track_resolved or 'buyout', P.MEMO_CSS_NOTE))
     if fund and deal.analytics:   # fill fund / sector / lead / dates the workbook leaves out (never the money columns)
         before = sum(1 for d in deal.analytics.get('deals') or [] for k in ('fund', 'sector', 'lead', 'entry') if d.get(k))
         deal.analytics = fa.recompute(src, dict(deal.analytics, map=fa.qualitative(meta).get('map') or [],
@@ -760,6 +819,7 @@ def stage_memo(job: AnalysisJob, files, summary: dict, frag: str) -> None:
            .replace('{{SCORECARD}}', top + frag)
            .replace('{{BODY}}', body)
            .replace('{{FOOTER}}', f'ADCG · Mindari / Deal Analysis · skill-derived ({job.model}) — reconcile to live ADCG app · {today}'))
+    out = RT.insert(out, deal.returns)
     out = cv_language_guard(job, deal, out, system)
     deal.memo_html = out
     deal.save(update_fields=['memo_html', 'updated_at'])
@@ -979,12 +1039,19 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     AnalysisJob.objects.filter(pk=job.pk).update(framework_version=fw.version, framework_source=frameworks.source_of(fw),
                                                  framework_config=fw.config)
     system = P.system_blocks(track, P.MEMO_CSS_NOTE)
-    figures = bool(job.result.get('with_materials')) or any(FIGURE_TALK.search(c.text or '') for c in comments)
+    fee_talk = (bool(job.result.get('returns_refresh')) or any(RT.FEE_TALK.search(c.text or '') for c in comments)
+                or bool(update and re.search(r'\b(model|irr|moic|returns?|fees?|carry|hurdle)\b', update, re.I)))
+    figures = fee_talk or bool(job.result.get('with_materials')) or any(FIGURE_TALK.search(c.text or '') for c in comments)
     files = list(deal.files.filter(status='digested', archived_at__isnull=True)) if figures else []
     if files:
         note(job, f'Comments touch the figures — the {len(files)} data-room fact sheet(s) are included to re-check them')
+    returns_changed = False
+    if fee_talk and track != 'fund':
+        set_stage(job, 'rescore', 'Recomputing net returns on the terms in your comments')
+        returns_changed = stage_returns(job, deal, files, P.system_blocks(track, P.MEMO_CSS_NOTE)) and bool((deal.returns or {}).get('adcg_terms'))
     ctx = (P.deal_brief(deal) + '\n\n<research_dossier>\n' + deal.research + '\n</research_dossier>' + risk_context(deal)
            + ('\n\n' + P.comments_block(comments) if comments else '')
+           + ('\n\n' + RT.brief(deal.returns) if returns_changed else '')
            + ('\n\n<new_materials_update>\n' + update + '\n</new_materials_update>\n\n' + P.UPDATE_REVISE_NOTE if update else ''))
     why = ' and '.join(x for x in (f'{len(comments)} comment(s)' if comments else '', 'the new materials' if update else '') if x)
 
@@ -993,7 +1060,7 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     if deal.scorecard:
         text = ask(job, model=job.model, system=system, max_tokens=16000, label='revise score', think=True,
                    content=([P.materials_block(deal, files)] if files else []) + [{'type': 'text', 'text': ctx + '\n\n<scorecard_json>\n' + json.dumps(deal.scorecard, ensure_ascii=False)
-                             + '\n</scorecard_json>\n\n' + P.REVISE_SCORE_TASK}])
+                             + '\n</scorecard_json>\n\n' + (P.RETURNS_SCORE_NOTE + '\n' if returns_changed else '') + P.REVISE_SCORE_TASK}])
         try:
             data = parse_json(text)
             changes = [c for c in data.pop('changes', []) or [] if isinstance(c, dict)]
@@ -1015,7 +1082,7 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
                   + '\n</score_changes>') if summary else ''
     text = ask(job, model=job.model, system=system, max_tokens=24000, label='revise memo',
                content=([P.materials_block(deal, files)] if files else []) + [{'type': 'text', 'text': ctx + score_note + '\n\n<current_memo>\n' + body + '\n</current_memo>\n\n'
-                         + P.REVISE_MEMO_TASK}])
+                         + (P.RETURNS_REVISE_NOTE + '\n' if returns_changed else '') + P.REVISE_MEMO_TASK}])
     blocks = re.findall(r'```html\s*(.*?)```', text, re.S)
     doc, done = apply_sections(doc, blocks)
     if deal.track_resolved == 'fund' and job.result.get('analytics_changed'):   # new workbook → fresh charts
@@ -1030,6 +1097,8 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     except AnalysisError:
         meta = {}
     note(job, f'Revised {len(done)} section(s): ' + ', '.join(done[:8]) if done else 'No section text changed')
+    if deal.returns or '<!--rt-->' in doc:
+        doc = RT.insert(doc, deal.returns)
     doc = cv_language_guard(job, deal, doc, system)
 
     responses = {str(r.get('id')): str(r.get('response') or '') for r in meta.get('responses') or [] if isinstance(r, dict)}

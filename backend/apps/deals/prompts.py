@@ -704,9 +704,47 @@ def comments_block(comments) -> str:
             'conflicts with hard evidence and keep both views.\n' + '\n\n'.join(rows) + '\n</deal_lead_comments>')
 
 
+RETURNS_TASK = """\
+RETURNS CASES, FEE TERMS AND MODEL vs IM / PPM (extraction only — the app does the arithmetic).
+From the materials above (IM / CIM / PPM / Excel model / QoE / sponsor memo) and the deal lead's comments and notes:
+
+1. "cases": every returns case the materials present (sponsor base / upside / downside, management, lender, CV lead's
+   haircut…). For each: "name", "gross_moic", "gross_irr" (as "%"), "hold_years" (exit year minus entry; null if not
+   stated), "net_moic_materials", "net_irr_materials" (the NET figures as the materials state them, null if none),
+   "basis" (whose fee stack the net figures assume, e.g. "PPM feeder: 2% / 20% / 8% + feeder fees"), "source" (e.g.
+   "PPM p.41", "Model › Returns"). Prefer the Excel model's gross figures when it has them; never invent a case.
+2. "materials_fees": the fee terms the materials' NET figures assume — {"mgmt_fee", "carry", "hurdle", "basis", "source"}.
+3. "adcg_fees": ADCG's OWN terms ONLY if the deal lead states them (comments, notes or instructions; the latest statement
+   wins) — {"mgmt_fee": "1.5%", "carry": "20%", "hurdle": "8%", "catch_up": true|false (true when carry is on total
+   profit once the hurdle is met), "fee_basis": "invested capital" | "commitment", "source": "deal lead comment, 23 Dec"}.
+   null when the deal lead has not given ADCG-specific terms — never use the materials' terms here.
+4. "model_vs_cim": where the Excel model and the IM / PPM differ — revenue, EBITDA (adj. vs reported), margins, capex,
+   net debt / leverage, entry price, exit multiple, hold, gross / net returns, fees — each {"item", "model", "im",
+   "diff", "note": likely reason (date, basis, pro forma, scenario) or what to confirm}. [] when they agree or there is
+   no model.
+
+Return ONLY one fenced ```json block with keys cases, materials_fees, adcg_fees, model_vs_cim.
+"""
+
+RETURNS_REVISE_NOTE = """\
+NET RETURNS CHANGED: the app recomputed ADCG's net returns (see <net_returns_computed_by_the_app>). Rewrite every section
+that states net returns, fees or carry — the Deal Overview key-facts grid and terms table, §8 Returns, Pros & Cons, and
+the Recommendation — so they use the app's ADCG net figures (the materials' net figures may be quoted once as "on the
+PPM's fee basis"). Leave the app's returns table (<!--rt--> … <!--/rt-->) out of your output; the app re-inserts it.
+"""
+
+RETURNS_SCORE_NOTE = """\
+NET RETURNS CHANGED: the app recomputed ADCG's net returns on the terms in <net_returns_computed_by_the_app>. Re-score
+the criteria that rest on returns, fees, alignment or valuation (e.g. returns vs target, fee / carry alignment,
+valuation & exit maths) to reflect ADCG's actual net returns — higher net returns on better terms should lift them; say
+so in "changes". The final score must always reflect the latest information and comments.
+"""
+
 REVISE_SCORE_TASK = """\
 REVISE THE SCORES (no new research). Above are the current scorecard JSON, the research, and the deal lead's comments.
-Change a criterion's score or rationale ONLY where a comment gives a reason to; leave everything else exactly as it is.
+Change a criterion's score or rationale ONLY where a comment (or new information) gives a reason to; leave everything
+else exactly as it is. But a comment or new information that changes the facts — terms, fees, returns, figures,
+management, market position — MUST flow into every criterion it touches: the final score always reflects the latest view.
 Keep the same schema, sections, criteria names and weights (the framework weights are fixed). No risk score.
 Keep "house_fit" (the ADCG preferences ratings) — change a fit only where a comment gives a reason to.
 
