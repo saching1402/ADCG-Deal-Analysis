@@ -954,16 +954,35 @@ def norm_head(h: str) -> str:
 
 
 def apply_sections(doc: str, blocks: list[str]) -> tuple[str, list[str]]:
-    """Replace each section whose <h2> matches a revised block's first <h2>. Returns (doc, headings replaced)."""
+    """Replace each section whose <h2> matches a revised block's first <h2>. Returns (doc, headings replaced).
+    A block that holds several sections is split, so each replaces only its own section (never pasted into one slot);
+    a section the memo doesn't have is dropped rather than inserted somewhere random; the scorecard placeholder the
+    model was shown is never written back."""
+    from .memo_check import PLACEHOLDER
+    split = []
+    for b in blocks:
+        b = PLACEHOLDER.sub('', b)
+        if 'class="scorecard"' in b:          # the app owns the scorecard fragment
+            b = SCORECARD_RE.sub('', b)
+        starts = [m.start() for m in re.finditer(r'<h2\b', b)]
+        if len(starts) > 1:
+            split += [b[a:c] for a, c in zip(starts, starts[1:] + [len(b)])]
+        else:
+            split.append(b)
+    blocks = split
     done = []
     for b in blocks:
         m = re.match(r'\s*<h2[^>]*>(.*?)</h2>', b, re.S)
         if not m:
             continue
         want = norm_head(m.group(1))
+        if 'framework scoring summary' in want:   # app-built
+            continue
         num = re.match(r'(\d+)\s*·', want)
+        p3 = re.match(r'iii\.\d+\s*·\s*(.+)', want)
         for start, end, head in memo_sections(doc):
-            if head == want or (num and head.startswith(num.group(1) + ' ·')):
+            h3 = re.match(r'iii\.\d+\s*·\s*(.+)', head)
+            if head == want or (num and head.startswith(num.group(1) + ' ·')) or (p3 and h3 and p3.group(1) == h3.group(1)):
                 doc = doc[:start] + b.strip() + '\n\n' + doc[end:]
                 done.append(head)
                 break

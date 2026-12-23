@@ -809,6 +809,8 @@ every number matches the new scores.
 Output each revised section as its own ```html fenced block that STARTS with that section's original <h2> heading,
 exactly as it appears in the memo (same number and words), followed by the complete new content of that section.
 Do not output unchanged sections, the scorecard or the Prior Deals appendix. No risk score.
+ONE section per ```html block — never two headings in one block; never output the Framework Scoring Summary, the
+scorecard placeholder or a new section the memo doesn't have; keep each section's heading and number exactly.
 
 Then ONE fenced ```json block:
 {"responses": [{"id": comment id, "response": "≤ 240 chars: what changed in the memo, or why nothing changed"}],

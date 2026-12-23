@@ -272,7 +272,16 @@ the copy whose stated score matches wins), puts Part III back in framework order
 = n+1) and corrects each sub-section's stated "x / 10" and "weight y%" to the scorecard; then `review_and_fix` (label
 `memo check` → findings JSON: contradicting figures, text vs computed scores / net returns, repeated content, broken house
 rules; `memo fix` rewrites the flagged sections). Findings → `job.result.checks` → `MemoVersion.changes.checks` → "Quality
-check" KPI + list in the What-changed card. Fail-soft.
+check" KPI + list in the What-changed card. Fail-soft. WHOLE-MEMO ORDER (deal lead, 23-Dec-26 — SMART v6 had §8 after §1
+and again after IV, §2–6 after IV, Deal-specific twice, a summary numbered III.6 with the placeholder text):
+`memo_check.canonical` runs first inside `structural` — splits the body (after </header>, before <footer>) into h2 blocks,
+classifies each (I n · II · III.k by framework section · SUM · IV · A.n · Z review tables; unnumbered h2s stay with the
+previous block), keeps ONE copy per key (Part III: the copy whose stated score matches; SUM: the one holding the
+scorecard; else the longest), strips the `[SCORECARD …]` placeholder, re-places the part banners (I, III, A) and the
+`.sc-head` panel (right under the III banner) and rebuilds the house order with III.k = framework position and the
+summary III.(n+1). `engine.apply_sections` now splits a revised block that holds several sections, never writes the
+placeholder or the app's scorecard / summary back, matches Part III by section name, and drops a section the memo
+doesn't have. Migration 0038 repaired every deal's latest memo (new version, mode `repair`, only when something changed).
 RULES (deal lead, 23-Dec-26, `prompts.framework`): `SPONSOR_EXPERIENCE_RULE` (all tracks — adjacent businesses with the same
 economics count, unrelated ones don't) and `GOVERNANCE_RULE` (non-fund — ADCG is a ~1–3% co-investor; its own lack of
 rights is never a risk / con / score reason; judge the LEAD's rights; a minority lead with weak rights is a concern).

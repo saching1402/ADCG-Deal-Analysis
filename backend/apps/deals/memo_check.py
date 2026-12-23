@@ -52,9 +52,152 @@ def _match_section(label: str, names: list[str]) -> int | None:
     return None
 
 
-def structural(doc: str, scorecard: dict, summary: dict) -> tuple[str, list[dict]]:
-    """Dedupe sections, order + renumber Part III, correct the stated section scores / weights. Returns (doc, findings)."""
+PLACEHOLDER = re.compile(r'(<p>)?\s*\[SCORECARD[^\]]*\]\s*(</p>)?', re.I)
+BANNER = re.compile(r'<div class="part-h"><span>([IVX]+|A)</span>(.*?)</div>', re.S)
+
+
+def _balanced_div(html_: str, start: int) -> int:
+    """End index of the <div …> that opens at `start` (nested divs counted)."""
+    depth, i = 0, start
+    for m in re.finditer(r'<div\b|</div>', html_[start:]):
+        depth += 1 if m.group(0).startswith('<div') else -1
+        if depth == 0:
+            return start + m.end()
+    return len(html_)
+
+
+def _head_text(block: str) -> str:
+    import html as _h
+    m = re.match(r'\s*<h2[^>]*>(.*?)</h2>', block, re.S)
+    return re.sub(r'\s+', ' ', _h.unescape(re.sub(r'<[^>]+>', '', m.group(1)))).strip() if m else ''
+
+
+def _classify(head: str, names: list[str]):
+    h = head.strip()
+    low = h.lower()
+    if low.startswith('deal lead review'):
+        return ('Z', 1)
+    if low.startswith('updates from new materials'):
+        return ('Z', 2)
+    m = re.match(r'^III\.(\d+)\s*·\s*(.*)$', h, re.I)
+    if m:
+        if 'framework scoring summary' in low:
+            return ('SUM', 0)
+        i = _match_section(h, names) if names else None
+        return ('III', i if i is not None else 900 + int(m.group(1)))
+    if re.match(r'^IV\s*·', h):
+        return ('IV', 0)
+    if re.match(r'^II\s*·', h):
+        return ('II', 0)
+    m = re.match(r'^A\.(\d+)\s*·', h, re.I)
+    if m:
+        return ('A', int(m.group(1)))
+    m = re.match(r'^(\d+)\s*·', h)
+    if m:
+        return ('I', int(m.group(1)))
+    return None
+
+
+PART_ORDER = {'I': 1, 'II': 2, 'III': 3, 'SUM': 4, 'IV': 5, 'A': 6, 'Z': 7}
+
+
+def canonical(doc: str, scorecard: dict, summary: dict) -> tuple[str, list[dict]]:
+    """Put the WHOLE memo back in the house order — I (1…n) · II · III banner + score panel + III.1…III.n in framework
+    order + the app's Framework Scoring Summary · IV · Appendix (A.1, A.2) · the app's review tables — keeping one copy of
+    every section. Free, exact, safe to run on any memo (older memos without parts keep their numeric order)."""
     found: list[dict] = []
+    hs = doc.find('</header>')
+    bs = hs + len('</header>') if hs >= 0 else doc.find('<div class="wrap">')
+    be = doc.rfind('<footer')
+    if bs < 0 or be <= bs:
+        return doc, found
+    body = doc[bs:be]
+    if PLACEHOLDER.search(body):
+        body = PLACEHOLDER.sub('', body)
+        found.append({'section': 'Part III', 'issue': 'A scorecard placeholder line had been copied into the memo — removed', 'fixed': True, 'by': 'app'})
+    # the score panel and the part banners are re-placed by the app
+    panel = ''
+    while True:
+        i = body.find('<div class="sc-head"')
+        if i < 0:
+            break
+        j = _balanced_div(body, i)
+        panel = panel or body[i:j]
+        body = body[:i] + body[j:]
+    banners: dict[str, str] = {}
+    for m in BANNER.finditer(body):
+        banners.setdefault(m.group(1), m.group(0))
+    body = BANNER.sub('', body)
+    # a scorecard fragment that lost its heading still belongs to the summary
+    secs = (scorecard or {}).get('sections') or []
+    names = [x.get('name', '') for x in secs if isinstance(x, dict)]
+    starts = [m.start() for m in re.finditer(r'<h2\b', body)]
+    if not starts:
+        return doc, found
+    pre = body[:starts[0]]
+    raw = [body[a:b] for a, b in zip(starts, starts[1:] + [len(body)])]
+    blocks: list[tuple[tuple, str, str]] = []      # (key, heading, html)
+    for b in raw:
+        head = _head_text(b)
+        key = _classify(head, names)
+        if key is None and blocks:                  # an unnumbered sub-heading stays with its section
+            k, h, prev = blocks[-1]
+            blocks[-1] = (k, h, prev + b)
+            continue
+        blocks.append((key or ('I', 999), head, b))
+    seen_order = [k for k, _, _ in blocks]
+    # one copy of each section
+    best: dict[tuple, tuple[str, str]] = {}
+    count: dict[tuple, int] = {}
+    scores = dict((summary or {}).get('sections') or {})
+    for key, head, b in blocks:
+        count[key] = count.get(key, 0) + 1
+        def q(hb):
+            h_, b_ = hb
+            hit = 0
+            if key[0] == 'III' and key[1] < len(names):
+                want = scores.get(names[key[1]])
+                hit = int(bool(want is not None and re.search(rf'\b{want:.1f}\d?\s*/\s*10', b_)))
+            if key[0] == 'SUM':
+                hit = int('class="scorecard"' in b_)
+            return (hit, len(re.sub(r'<[^>]+>', '', b_)))
+        if key not in best or q((head, b)) > q(best[key]):
+            best[key] = (head, b)
+    for key, n in count.items():
+        if n > 1:
+            found.append({'section': best[key][0], 'issue': f'Appeared {n} times — kept once', 'fixed': True, 'by': 'app'})
+    keys = sorted(best, key=lambda k: (PART_ORDER.get(k[0], 9), k[1]))
+    if [k for k in dict.fromkeys(seen_order)] != keys:
+        moved = [best[k][0] for k in keys if keys.index(k) != list(dict.fromkeys(seen_order)).index(k)][:6]
+        found.append({'section': 'Memo order', 'issue': 'Sections out of order — put back in the house order'
+                      + (f' ({", ".join(moved)}…)' if moved else ''), 'fixed': True, 'by': 'app'})
+    n_iii = len(names) if names else len([k for k in keys if k[0] == 'III'])
+    out = [pre]
+    placed = set()
+    for k in keys:
+        head, b = best[k]
+        if k[0] == 'I' and 'I' not in placed:
+            out.append(banners.get('I', ''))
+            placed.add('I')
+        if k[0] in ('III', 'SUM') and 'III' not in placed:
+            out.append(banners.get('III', '') + panel)
+            placed.add('III')
+        if k[0] == 'A' and 'A' not in placed:
+            out.append(banners.get('A', ''))
+            placed.add('A')
+        if k[0] == 'III' and k[1] < 900:
+            b = re.sub(r'(<h2[^>]*>\s*)III\.\d+(\s*·)', rf'\g<1>III.{k[1] + 1}\g<2>', b, count=1)
+        if k[0] == 'SUM':
+            b = re.sub(r'(<h2[^>]*>\s*)III\.\d+(\s*·\s*Framework Scoring Summary)', rf'\g<1>III.{n_iii + 1}\g<2>', b, count=1)
+        out.append(b)
+    if 'III' not in placed and panel:
+        out.append(panel)
+    return doc[:bs] + ''.join(out) + doc[be:], found
+
+
+def structural(doc: str, scorecard: dict, summary: dict) -> tuple[str, list[dict]]:
+    """Whole-memo order + dedupe (canonical), then Part III order, stated section scores / weights. Returns (doc, findings)."""
+    doc, found = canonical(doc, scorecard, summary)
     secs = (scorecard or {}).get('sections') or []
     names = [s.get('name', '') for s in secs if isinstance(s, dict)]
     scores = dict((summary or {}).get('sections') or {})

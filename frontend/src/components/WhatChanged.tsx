@@ -19,7 +19,7 @@ const pc = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).t
 const sign = (v: number) => (v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2))
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const EFFECT: Record<string, string> = { positive: 'Positive', negative: 'Negative', mixed: 'Mixed', neutral: 'Neutral' }
-const MODE: Record<string, string> = { revise: 'Revised from comments', update: 'Updated with new files', full: 'Full re-run' }
+const MODE: Record<string, string> = { revise: 'Revised from comments', update: 'Updated with new files', full: 'Full re-run', repair: 'Structure repaired by the app' }
 
 export function triggerText(c: Changes): string {
   const t = c.trigger

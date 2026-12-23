@@ -1279,7 +1279,7 @@ def test_memo_check_dedupes_orders_and_corrects_part_iii():
                      'III.4 · Valuation &amp; Leverage', 'III.5 · Alignment'], heads
     assert '6.8 / 10' in out and '9.9 / 10' not in out and '4.0 / 10' not in out and 'weight 25%' not in out
     kinds = ' | '.join(f['issue'] for f in found)
-    assert 'Appeared 2 times' in kinds and 'reordered' in kinds and 'score 9.9 → 6.8' in kinds
+    assert 'Appeared 2 times' in kinds and 'house order' in kinds and 'score 9.9 → 6.8' in kinds
 
 
 def test_spider_snapshot_and_co_investor_returns(client):
@@ -1307,3 +1307,45 @@ def test_spider_snapshot_and_co_investor_returns(client):
     j = client.get(f'/api/v1/deals/{d.id}/snapshot/').json()
     assert j['pros'][0]['title'] == 'Low leverage' and j['cons'][0]['title'] == 'Rich price' and j['risks'][0]['title'] == 'Valuation'
     assert len(j['spider']) == 5 and j['overall'] == 6.2
+
+
+def test_memo_canonical_order_fixes_the_smart_v6_layout():
+    """The SMART v6 memo as printed: §8 right after §1 and again after IV, sections 2–6 after IV, Deal-specific twice,
+    the summary numbered III.6 with the placeholder text. The app puts every section back once, in the house order."""
+    from apps.deals import memo_check as MC, engine
+    names = ['Sector Focus', 'Sponsor Quality', 'Business Quality', 'Valuation & Leverage', 'Alignment', 'Deal-specific factors']
+    sc = {'sections': [{'name': n, 'weight': w} for n, w in zip(names, [18, 17, 30, 22, 13, 10])]}
+    summ = {'sections': dict(zip(names, [5.9, 6.1, 5.31, 6.0, 6.0, 4.62])), 'overall': 5.7}
+    h = lambda t, body='x': f'<h2>{t}</h2><p>{body}</p>'
+    body = (h('1 · Deal Overview') + h('8 · Returns Analysis and Independent Sensitivities', 'returns first copy, longer text here')
+            + '<!--spider--><figure class="fig spider">chart</figure><!--/spider-->'
+            + '<div class="part-h"><span>III</span>ADCG Buyout Deal Scoring</div><div class="sc-head"><div class="sh-score"><b>5.70</b></div><div class="sh-side"></div></div>'
+            + h('III.1 · Sector Focus', 'Scores 5.9 / 10') + h('III.6 · Deal-specific factors', 'short')
+            + h('III.2 · Sponsor Quality', 'Scores 6.1 / 10') + h('III.3 · Business Quality', 'Scores 5.31 / 10')
+            + h('III.4 · Valuation &amp; Leverage', 'Scores 6.0 / 10') + h('III.5 · Alignment', 'Scores 6.0 / 10')
+            + '<h2>III.6 · Framework Scoring Summary</h2><p>[SCORECARD — rendered by the app from the scores; do not edit]</p>'
+            + h('7 · Valuation Analysis') + '<h2 class="part">II · Investment Pros and Cons</h2><ol class="pc-list"><li>p</li></ol>'
+            + '<h2 class="part">IV · Recommendation and Next Steps</h2><p>r</p>'
+            + h('8 · Returns Analysis and Independent Sensitivities', 'returns') + h('2 · Company Overview') + h('3 · Industry Primer and Independent Market Assessment')
+            + h('4 · Business Model, Value Chain, Competitive Landscape and Exitability') + h('5 · Value Creation Plan') + h('6 · Financials and Business Plan')
+            + h('III.6 · Deal-specific factors', 'Scores 4.62 / 10 · weight 10% with the full factor table')
+            + '<h2>III.7 · Framework Scoring Summary</h2>\n<section class="scorecard">bars</section>'
+            + '<div class="part-h"><span>A</span>Appendix</div>' + h('A.1 · Sources and References') + h('A.2 · Definitions and Methodology')
+            + '<h2>Deal lead review — comments applied</h2><table><tr><td>c</td></tr></table>')
+    doc = '<html><body><div class="wrap"><header class="top"><h1>T</h1></header>' + body + '<footer>f</footer></div></body></html>'
+    out, found = MC.structural(doc, sc, summ)
+    heads = [engine.norm_head(x) for x in re.findall(r'<h2[^>]*>(.*?)</h2>', out)]
+    assert heads == ['1 · deal overview', '2 · company overview', '3 · industry primer and independent market assessment',
+                     '4 · business model, value chain, competitive landscape and exitability', '5 · value creation plan',
+                     '6 · financials and business plan', '7 · valuation analysis', '8 · returns analysis and independent sensitivities',
+                     'ii · investment pros and cons', 'iii.1 · sector focus', 'iii.2 · sponsor quality', 'iii.3 · business quality',
+                     'iii.4 · valuation & leverage', 'iii.5 · alignment', 'iii.6 · deal-specific factors',
+                     'iii.7 · framework scoring summary', 'iv · recommendation and next steps', 'a.1 · sources and references',
+                     'a.2 · definitions and methodology', 'deal lead review — comments applied'], heads
+    assert '[SCORECARD' not in out and out.count('class="scorecard"') == 1 and out.count('<!--spider-->') == 1
+    assert 'full factor table' in out and out.count('class="sc-head"') == 1
+    assert out.index('<span>III</span>') < out.index('class="sc-head"') < out.index('III.1 · Sector Focus')
+    assert out.index('<span>A</span>') < out.index('A.1 ·') and out.index('7 · Valuation') < out.index('<span>III</span>')
+    # a revision block holding several sections is split, never pasted into one slot
+    new, done = engine.apply_sections(out, ['<h2>1 · Deal Overview</h2><p>new 1</p><h2>8 · Returns Analysis and Independent Sensitivities</h2><p>new 8</p>'])
+    assert len(done) == 2 and new.count('8 · Returns Analysis') == 1 and new.index('new 1') < new.index('2 · Company Overview') < new.index('new 8')
