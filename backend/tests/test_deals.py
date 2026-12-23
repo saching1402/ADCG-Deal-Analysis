@@ -1204,19 +1204,21 @@ def test_net_returns_recomputed_on_adcg_terms_from_a_comment(client, monkeypatch
     assert job.status == 'done', job.error
     d = Deal.objects.get(pk=did)
     d.memo_html = d.memo_html.replace('<h2>5 · Value Creation Plan</h2>', '<h2>5 · Value Creation Plan</h2><h2>6 · Financials and Business Plan</h2><p>x</p>'
+                                      '<h2>7 · Valuation Analysis</h2><p>Sponsor case nets 2.3x / 21% on the feeder basis.</p>'
                                       '<h2>8 · Returns Analysis and Independent Sensitivities</h2><p>Net 2.3x / 21% (PPM).</p>', 1)
     d.save()
     client.post(f'/api/v1/deals/{did}/comments/', {'text': "ADCG's fees: 1.5% management fee and 20% carry over an 8% hurdle."}, format='json')
     seen = {}
 
     def ask(job, **kw):
-        c = json.dumps(kw['content'])
+        c = json.dumps(kw['content'], ensure_ascii=False)
         seen[kw['label']] = c
         if kw['label'] == 'returns':
             assert '1.5% management fee' in c and '<materials' in c
             return '```json\n' + json.dumps({
-                'cases': [{'name': 'Sponsor base', 'gross_moic': '2.9x', 'gross_irr': '28%', 'hold_years': 4.3,
+                'cases': [{'name': 'Sponsor base', 'gross_moic': '2.9x', 'gross_irr': '28%', 'hold_years': 4.3, 'reference': True,
                            'net_moic_materials': '2.3x', 'net_irr_materials': '21%', 'basis': 'PPM feeder', 'source': 'PPM p.41'}],
+                'sensitivities': [{'name': 'Exit at 10.0x', 'net_moic_materials': '2.0x', 'net_irr_materials': '17%'}],
                 'materials_fees': {'mgmt_fee': '2%', 'carry': '20%', 'hurdle': '8%', 'basis': 'feeder'},
                 'adcg_fees': {'mgmt_fee': '1.5%', 'carry': '20%', 'hurdle': '8%', 'catch_up': True, 'source': 'deal lead comment'},
                 'model_vs_cim': [{'item': 'FY26 EBITDA', 'model': '£10.9m', 'im': '£10.6m', 'diff': '+£0.3m', 'note': 'model is pro forma'}]}) + '\n```'
@@ -1224,7 +1226,12 @@ def test_net_returns_recomputed_on_adcg_terms_from_a_comment(client, monkeypatch
             assert 'NET RETURNS CHANGED' in c and 'ADCG net' in c
             data = dict(Deal.objects.get(pk=did).scorecard); data['changes'] = []
             return '```json\n' + json.dumps(data) + '\n```'
-        assert 'NET RETURNS CHANGED' in c
+        if kw['label'] == 'revise returns sweep':
+            assert '7 · Valuation Analysis' in c and 'Sensitivity' in c and '8 · Returns' not in c
+            return '```html\n<h2>7 · Valuation Analysis</h2><p>On ADCG terms the sponsor case nets more.</p>\n```'
+        if kw['label'] == 'changes':
+            return '```json\n{"headline": "Net returns restated on ADCG terms", "themes": []}\n```'
+        assert 'NET RETURNS CHANGED' in c and 'never say the sensitivities' in c
         return '```html\n<h2>8 · Returns Analysis and Independent Sensitivities</h2><p>ADCG net returns rise.</p>\n```\n```json\n{"responses": []}\n```'
     monkeypatch.setattr(engine, 'ask', ask)
     assert client.post(f'/api/v1/deals/{did}/revise/', {}, format='json').status_code == 202
@@ -1236,6 +1243,9 @@ def test_net_returns_recomputed_on_adcg_terms_from_a_comment(client, monkeypatch
     assert '# Net returns (computed by the app)' in d.research
     m = d.memo_html
     assert m.count('<!--rt-->') == 1 and 'ADCG net on negotiated terms' in m and 'ADCG returns rise' not in m
+    assert 'On ADCG terms the sponsor case nets more.' in m and 'feeder basis.</p>' not in m       # the sweep caught §7
+    sx = d.returns['sensitivities'][0]
+    assert sx['implied_gross'] and sx['adcg_net_moic'] and 'Sensitivities' in m and 'implied' in m
     assert m.index('8 · Returns Analysis') < m.index('<!--rt-->') and 'Model vs IM / PPM' in m
     assert m.index('6 · Financials and Business Plan') < m.index('<!--mvc-->') < m.index('8 · Returns Analysis')
     # what changed (site only): score, net returns, rewritten sections, the comment behind it — never in the memo

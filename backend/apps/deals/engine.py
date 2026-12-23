@@ -442,6 +442,39 @@ def fee_sources(deal: Deal, job: AnalysisJob) -> str:
     return '\n'.join(rows)
 
 
+RETURNS_TALK = re.compile(r'\b(net (moic|irr|multiple|returns?)|moic|irr\b|money multiple|returns? (analysis|case)|sensitivit)|'
+                          r'\d(\.\d+)?\s*[x×]\s*/\s*~?\d+(\.\d+)?\s*%', re.I)
+SKIP_SWEEP = re.compile(r'^(deal lead review|updates from new materials|appendix|a\.\d)', re.I)
+
+
+def returns_sections(doc: str) -> list[tuple[str, str]]:
+    """(original h2 html, section html) for every memo section outside the scorecard that states returns."""
+    out = []
+    for start, end, head in memo_sections(doc):
+        sec = re.sub(r'<!--rt-->.*?<!--/rt-->|<!--mvc-->.*?<!--/mvc-->', '', doc[start:end], flags=re.S)
+        if SKIP_SWEEP.match(head) or not RETURNS_TALK.search(memo_text(sec, 40000)):
+            continue
+        out.append((head, sec))
+    return out
+
+
+def returns_sweep(job: AnalysisJob, deal: Deal, doc: str, system, done: list[str], passes: int = 2) -> str:
+    """Rewrite the returns-bearing sections the revision did not touch, so no section keeps the materials' net figures."""
+    for n in range(passes):
+        todo = [(h, sec) for h, sec in returns_sections(doc) if h not in done]
+        if not todo:
+            break
+        set_stage(job, 'revise', f'Bringing {len(todo)} more section(s) onto ADCG\'s net returns')
+        body = '\n\n'.join(sec for _, sec in todo[:8])
+        text = ask(job, model=job.model, system=system, max_tokens=24000, label='revise returns sweep',
+                   content=[{'type': 'text', 'text': RT.brief(deal.returns) + '\n\n<sections>\n' + body + '\n</sections>\n\n' + P.RETURNS_SWEEP_TASK}])
+        doc, more = apply_sections(doc, re.findall(r'```html\s*(.*?)```', text, re.S))
+        note(job, f'Returns sweep {n + 1}: {len(more)} of {len(todo[:8])} section(s) brought onto ADCG\'s net returns'
+                  + (': ' + ', '.join(more[:8]) if more else ''))
+        done = done + more + [h for h, _ in todo[:8]]   # never loop on a section the model declined to change
+    return doc
+
+
 def stage_returns(job: AnalysisJob, deal: Deal, files, system) -> bool:
     """Extract the returns cases / fee terms / model-vs-IM differences (model) and compute ADCG's nets (app).
     Writes deal.returns and a "Net returns (computed by the app)" section at the end of deal.research. True if done."""
@@ -1099,6 +1132,8 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     except AnalysisError:
         meta = {}
     note(job, f'Revised {len(done)} section(s): ' + ', '.join(done[:8]) if done else 'No section text changed')
+    if returns_changed:   # every section that talks returns must carry ADCG's figures — sweep the ones the rewrite skipped
+        doc = returns_sweep(job, deal, doc, system, done)
     if deal.returns or '<!--rt-->' in doc:
         doc = RT.insert(doc, deal.returns)
     doc = cv_language_guard(job, deal, doc, system)

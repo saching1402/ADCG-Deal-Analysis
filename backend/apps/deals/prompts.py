@@ -712,8 +712,14 @@ From the materials above (IM / CIM / PPM / Excel model / QoE / sponsor memo) and
    haircut…). For each: "name", "gross_moic", "gross_irr" (as "%"), "hold_years" (exit year minus entry; null if not
    stated), "net_moic_materials", "net_irr_materials" (the NET figures as the materials state them, null if none),
    "basis" (whose fee stack the net figures assume, e.g. "PPM feeder: 2% / 20% / 8% + feeder fees"), "source" (e.g.
-   "PPM p.41", "Model › Returns"). Prefer the Excel model's gross figures when it has them; never invent a case.
-2. "materials_fees": the fee terms the materials' NET figures assume — {"mgmt_fee", "carry", "hurdle", "basis", "source"}.
+   "PPM p.41", "Model › Returns"), "reference": true on the ONE case whose gross AND net are both given on the same fee
+   basis as the sensitivities (e.g. the PPM offering case). Prefer the Excel model's gross figures; never invent a case.
+1b. "sensitivities": every sensitivity / downside line the materials show (e.g. "50% lower organic growth", "No add-ons",
+   "Exit at 10.0×") — {"name", "net_moic_materials", "net_irr_materials", "gross_moic" (null if only net is given),
+   "hold_years" (null = same as the base case), "source"}. The app restates them on ADCG's terms.
+2. "materials_fees": the fee stack the materials' NET figures assume, as numbers where stated — {"mgmt_fee" (annual %),
+   "carry" (carry / performance fee %), "hurdle" (%), "upfront_fee" (one-off % of commitment), "underwriting_fee" (one-off
+   %), "other_annual_fees" (admin / cost-of-capital etc., annual %), "basis" (one line in words), "source"}.
 3. "adcg_fees": ADCG's OWN terms ONLY if the deal lead states them (comments, notes or instructions; the latest statement
    wins) — {"mgmt_fee": "1.5%", "carry": "20%", "hurdle": "8%", "catch_up": true|false (true when carry is on total
    profit once the hurdle is met), "fee_basis": "invested capital" | "commitment", "source": "deal lead comment, 23 Dec"}.
@@ -723,14 +729,24 @@ From the materials above (IM / CIM / PPM / Excel model / QoE / sponsor memo) and
    "diff", "note": likely reason (date, basis, pro forma, scenario) or what to confirm}. [] when they agree or there is
    no model.
 
-Return ONLY one fenced ```json block with keys cases, materials_fees, adcg_fees, model_vs_cim.
+Return ONLY one fenced ```json block with keys cases, sensitivities, materials_fees, adcg_fees, model_vs_cim.
 """
 
 RETURNS_REVISE_NOTE = """\
-NET RETURNS CHANGED: the app recomputed ADCG's net returns (see <net_returns_computed_by_the_app>). Rewrite every section
-that states net returns, fees or carry — the Deal Overview key-facts grid and terms table, §8 Returns, Pros & Cons, and
-the Recommendation — so they use the app's ADCG net figures (the materials' net figures may be quoted once as "on the
-PPM's fee basis"). Leave the app's returns table (<!--rt--> … <!--/rt-->) out of your output; the app re-inserts it.
+NET RETURNS CHANGED: the app recomputed ADCG's net returns (see <net_returns_computed_by_the_app>), INCLUDING every
+sensitivity (restated from the materials' fee stack where only net figures were given). Rewrite every section that
+states returns, fees or carry so it uses the app's ADCG net figures — key-facts grid and terms table, Deal Overview,
+Valuation, §8 Returns (its own sensitivity table must show the ADCG net column — never say the sensitivities "cannot be
+restated"), the independent sensitivities, Pros & Cons, Key risks and the Recommendation. Quote the materials' net
+figures at most once, labelled "on the PPM's fee basis". If ADCG's terms net LOWER than the materials, say so plainly.
+Leave the app's returns table (<!--rt--> … <!--/rt-->) out of your output; the app re-inserts it.
+"""
+
+RETURNS_SWEEP_TASK = """\
+RETURNS SWEEP. The sections below still state returns that may not match the app's ADCG net figures in
+<net_returns_computed_by_the_app>. Rewrite EACH of them so every MOIC / IRR / returns statement, table and sensitivity
+uses ADCG's net figures (the materials' net figures may appear once, labelled "on the PPM's fee basis"); change nothing
+else. Output each section as its own ```html block starting with its original <h2> exactly as given. No other text.
 """
 
 RETURNS_SCORE_NOTE = """\

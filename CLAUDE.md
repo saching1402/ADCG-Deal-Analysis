@@ -243,7 +243,15 @@ comment talks fees / carry / hurdle / net returns (`RT.FEE_TALK`), an update bri
 `RETURNS_REVISE_NOTE` (rewrite key facts, §1, §8, Pros & Cons, Recommendation with the app's figures). `RT.insert` puts the
 returns table (`<!--rt-->`, ADCG net vs materials net, Δ, assumptions) under the §8 Returns heading and the model-vs-IM / PPM
 table (`<!--mvc-->`) under §6 — memo and revise. Fail-soft: the step never stops a run. REVISE_SCORE_TASK: comments or new
-information that change facts MUST flow into the scores. Migration 0032 queued the SMART revise with the deal lead's comment.
+information that change facts MUST flow into the scores. Migration 0032 queued the SMART revise with the deal lead's comment. SENSITIVITIES & SWEEP (23-Dec-26, 2nd pass —
+SMART's sensitivity table stayed on the PPM basis): RETURNS_TASK also extracts `sensitivities` (often net-only), the
+materials' fee stack as numbers (mgmt / carry or performance fee / hurdle / upfront / underwriting / other annual) and a
+`reference` case (gross + net on the same basis); `RT.calibrate` fits an extra annual drag so the materials' fee model
+reproduces that case, `gross_from_net` backs out each sensitivity's implied gross, which is re-netted on ADCG's terms
+(table "Sensitivities" in the `<!--rt-->` block, "implied" pill). In revise, `returns_sweep` (≤2 passes, label `revise
+returns sweep`, `P.RETURNS_SWEEP_TASK`) rewrites every returns-bearing section (`RETURNS_TALK`, outside the scorecard,
+not the appendix) the main rewrite skipped. If ADCG's terms net LOWER than the materials, the memo says so. Migration
+0035 queued a second SMART revise.
 WHAT CHANGED (deal lead, 23-Dec-26 — site only, never in the memo): every new `MemoVersion` gets `snapshot` (overall, band,
 section scores, first returns case, facts) and `changes` (migration 0033) from `changes.record(job, version)` — called by
 stage_memo, stage_revise (stage detail "Summarising what changed") and run_bench (no narration). The app diffs score /

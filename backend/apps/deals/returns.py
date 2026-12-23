@@ -54,13 +54,13 @@ def irr(flows: list[tuple[float, float]]) -> float | None:
 
 
 def net_from_gross(gross_moic: float, hold: float, fee: float = 0.0, carry: float = 0.0, hurdle: float = 0.0,
-                   catch_up: bool = True) -> dict:
+                   catch_up: bool = True, upfront: float = 0.0) -> dict:
     """One investment of 1.0 at t=0, exit at `hold` years for gross_moic. Management fee paid yearly on invested capital
     (part-year pro rata) on top of the investment; carry on total profit (full catch-up) once the LP's post-fee IRR clears
     the hurdle — never taking the LP below the hurdle — or, without catch-up, on the profit above the hurdle."""
     hold = max(0.25, float(hold))
-    flows = [(0.0, -1.0)]
-    t, paid = 0.0, 0.0
+    flows = [(0.0, -1.0 - upfront)]
+    t, paid = 0.0, upfront
     while t < hold - 1e-9:
         f = fee * min(1.0, hold - t)
         flows.append((t, -f))
@@ -84,6 +84,38 @@ def net_from_gross(gross_moic: float, hold: float, fee: float = 0.0, carry: floa
             'fees': round(paid, 4), 'carry': round(carry_amt, 4)}
 
 
+def gross_from_net(net_moic: float, hold: float, fee=0.0, carry=0.0, hurdle=0.0, catch_up=True, upfront=0.0) -> float | None:
+    """The gross multiple that nets to `net_moic` under a fee stack (bisection) — used to restate figures the materials
+    give only net of THEIR fees."""
+    lo, hi = max(0.01, net_moic * 0.5), max(net_moic * 5, 1.5)
+    f = lambda g: net_from_gross(g, hold, fee, carry, hurdle, catch_up, upfront)['net_moic'] - net_moic
+    if f(lo) > 0 or f(hi) < 0:
+        return None
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        if f(mid) < 0:
+            lo = mid
+        else:
+            hi = mid
+    return round((lo + hi) / 2, 3)
+
+
+def calibrate(ref_gross: float, ref_net: float, hold: float, fee: float, carry: float, hurdle: float, upfront: float) -> float:
+    """Extra annual drag (admin, cost-of-capital, feeder costs…) so the materials' own fee model reproduces their
+    reference case exactly: f(ref_gross) == ref_net."""
+    lo, hi = -0.05, 0.25
+    f = lambda d: net_from_gross(ref_gross, hold, fee + d, carry, hurdle, True, upfront)['net_moic'] - ref_net
+    if f(lo) < 0 or f(hi) > 0:
+        return 0.0
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        if f(mid) > 0:
+            lo = mid
+        else:
+            hi = mid
+    return round((lo + hi) / 2, 5)
+
+
 def hold_from(moic: float | None, irr_: float | None) -> float | None:
     if moic and irr_ and moic > 0 and irr_ > -0.99 and irr_ != 0:
         return math.log(moic) / math.log(1 + irr_)
@@ -103,7 +135,7 @@ def compute(meta: dict) -> dict:
             continue
         gm, gi = _f(c.get('gross_moic')), rate(c.get('gross_irr'))
         hold = _f(c.get('hold_years')) or hold_from(gm, gi)
-        row = {'name': str(c.get('name') or 'Case')[:60], 'gross_moic': gm, 'gross_irr': gi,
+        row = {'name': str(c.get('name') or 'Case')[:60], 'gross_moic': gm, 'gross_irr': gi, 'reference': bool(c.get('reference')),
                'hold_years': round(hold, 1) if hold else None,
                'net_moic_materials': _f(c.get('net_moic_materials')), 'net_irr_materials': rate(c.get('net_irr_materials')),
                'basis': str(c.get('basis') or '')[:160], 'source': str(c.get('source') or '')[:120]}
@@ -114,10 +146,36 @@ def compute(meta: dict) -> dict:
                                                                   terms['hurdle'] or 0, terms['catch_up']).items()})
         cases.append(row)
     mf = meta.get('materials_fees') if isinstance(meta.get('materials_fees'), dict) else {}
+    # the materials' own fee model, calibrated on a case they give both gross and net for — then figures they give only
+    # net (sensitivities, offering case) are restated: implied gross → ADCG net
+    m_fee, m_carry, m_hurdle = rate(mf.get('mgmt_fee')) or 0, rate(mf.get('carry') or mf.get('performance_fee')) or 0, rate(mf.get('hurdle')) or 0
+    m_up = (rate(mf.get('upfront_fee')) or 0) + (rate(mf.get('underwriting_fee')) or 0)
+    m_other = rate(mf.get('other_annual_fees')) or 0
+    ref = next((c for c in cases if c.get('reference') and c['gross_moic'] and c['net_moic_materials'] and c['hold_years']), None) \
+        or next((c for c in cases if c['gross_moic'] and c['net_moic_materials'] and c['hold_years']), None)
+    drag = calibrate(ref['gross_moic'], ref['net_moic_materials'], ref['hold_years'], m_fee + m_other, m_carry, m_hurdle, m_up) if ref else 0.0
+    base_hold = (ref or {}).get('hold_years') or next((c['hold_years'] for c in cases if c.get('hold_years')), None)
+    sens = []
+    for x in meta.get('sensitivities') or []:
+        if not isinstance(x, dict) or not x.get('name'):
+            continue
+        hold = _f(x.get('hold_years')) or base_hold
+        nm, ni, gm = _f(x.get('net_moic_materials')), rate(x.get('net_irr_materials')), _f(x.get('gross_moic'))
+        implied = False
+        if not gm and nm and hold and (ref or m_fee or m_carry):
+            gm = gross_from_net(nm, hold, m_fee + m_other + drag, m_carry, m_hurdle, True, m_up)
+            implied = gm is not None
+        row = {'name': str(x['name'])[:70], 'net_moic_materials': nm, 'net_irr_materials': ni, 'gross_moic': gm,
+               'implied_gross': implied, 'hold_years': round(hold, 1) if hold else None, 'source': str(x.get('source') or '')[:80]}
+        if has_terms and gm and hold:
+            row.update({'adcg_' + k: v for k, v in net_from_gross(gm, hold, terms['fee'] or 0, terms['carry'] or 0,
+                                                                  terms['hurdle'] or 0, terms['catch_up']).items()})
+        sens.append(row)
     mvc = [{k: str(x.get(k) or '')[:220] for k in ('item', 'model', 'im', 'diff', 'note')}
            for x in meta.get('model_vs_cim') or [] if isinstance(x, dict) and x.get('item')][:14]
-    return {'cases': cases, 'adcg_terms': terms if has_terms else None,
-            'materials_fees': {k: str(mf.get(k) or '')[:160] for k in ('mgmt_fee', 'carry', 'hurdle', 'basis', 'source')},
+    return {'cases': cases, 'sensitivities': sens, 'adcg_terms': terms if has_terms else None,
+            'materials_drag': drag if ref else None,
+            'materials_fees': {k: str(mf.get(k) or '')[:160] for k in ('mgmt_fee', 'carry', 'hurdle', 'upfront_fee', 'underwriting_fee', 'other_annual_fees', 'basis', 'source')},
             'model_vs_cim': mvc}
 
 
@@ -154,6 +212,11 @@ def brief(r: dict | None) -> str:
         lines.append(f'- {c["name"]}: gross {_x(c["gross_moic"])} / {_p(c["gross_irr"])} over {c["hold_years"] or "?"} yrs; '
                      f'materials net {_x(c["net_moic_materials"])} / {_p(c["net_irr_materials"])} ({c["basis"] or "materials basis"})'
                      + (f'; ADCG net {_x(c.get("adcg_net_moic"))} / {_p(c.get("adcg_net_irr"))}' if t else ''))
+    for x in r.get('sensitivities') or []:
+        imp = " (implied from the materials' fee stack)" if x.get('implied_gross') else ''
+        lines.append(f'- Sensitivity "{x["name"]}": materials net {_x(x["net_moic_materials"])} / {_p(x["net_irr_materials"])}; '
+                     f'gross {_x(x["gross_moic"])}{imp}'
+                     + (f'; ADCG net {_x(x.get("adcg_net_moic"))} / {_p(x.get("adcg_net_irr"))}' if t else ''))
     if r.get('model_vs_cim'):
         lines.append('Model vs IM / PPM differences: ' + '; '.join(f'{m["item"]}: model {m["model"]} vs IM {m["im"]}' for m in r['model_vs_cim']))
     lines.append('</net_returns_computed_by_the_app>')
@@ -180,6 +243,18 @@ def block_html(r: dict | None) -> str:
         rows.append(f'<tr><td><b>{e(c["name"])}</b>{src}</td>'
                     f'<td>{_x(c["gross_moic"])} / {_p(c["gross_irr"])}</td><td>{c["hold_years"] or "—"} yrs</td>'
                     f'<td>{_x(c["net_moic_materials"])} / {_p(c["net_irr_materials"])}</td>' + adcg + '</tr>')
+    srows = []
+    for x in r.get('sensitivities') or []:
+        d = ''
+        if t and x.get('adcg_net_moic') is not None and x.get('net_moic_materials') is not None:
+            d = f'{x["adcg_net_moic"] - x["net_moic_materials"]:+.2f}×'
+            if x.get('adcg_net_irr') is not None and x.get('net_irr_materials') is not None:
+                d += f' / {(x["adcg_net_irr"] - x["net_irr_materials"]) * 100:+.1f} pts'
+        g = _x(x['gross_moic']) + (' <span class="rt-imp">implied</span>' if x.get('implied_gross') else '')
+        srows.append(f'<tr><td><b>{e(x["name"])}</b></td><td>{_x(x["net_moic_materials"])} / {_p(x["net_irr_materials"])}</td><td>{g}</td>'
+                     + (f'<td class="rt-adcg">{_x(x.get("adcg_net_moic"))} / {_p(x.get("adcg_net_irr"))}</td><td>{d}</td>' if t else '') + '</tr>')
+    sens = ('<div class="rt-sub">Sensitivities</div><table class="rt-t"><tr><th>Sensitivity</th><th>Net in the materials</th><th>Gross</th>'
+            + ('<th>ADCG net on negotiated terms</th><th>Δ vs materials</th>' if t else '') + '</tr>' + ''.join(srows) + '</table>') if srows else ''
     mf = r.get('materials_fees') or {}
     mat = ', '.join(x for x in (mf.get('mgmt_fee') and f'{mf["mgmt_fee"]} fee', mf.get('carry') and f'{mf["carry"]} carry',
                                 mf.get('hurdle') and f'{mf["hurdle"]} hurdle') if x)
@@ -187,9 +262,12 @@ def block_html(r: dict | None) -> str:
     cap = (f'Net returns recomputed by the app from the materials\' gross cases on <b>ADCG\'s negotiated terms</b> — '
            f'{e(terms_text(t))}{tsrc}. ' if t else 'Returns as presented in the materials. ')
     cap += (f'The materials\' net figures assume {e(mat)}{" — " + e(mf["basis"]) if mf.get("basis") else ""}. ' if mat else '')
+    if srows and any(x.get('implied_gross') for x in r.get('sensitivities') or []):
+        cap += ('"Implied" gross figures are backed out of the materials\' own fee stack, calibrated so it reproduces their base case '
+                'exactly, then re-netted on ADCG\'s terms. ')
     cap += 'Single-cheque approximation: fees yearly on invested capital, carry at exit; confirm against the final LPA / side letter.'
     return ('<!--rt--><div class="rt"><div class="rt-h">Net returns — ' + ('ADCG terms vs the materials' if t else 'as presented')
-            + '</div><table class="rt-t">' + head + ''.join(rows) + f'</table><div class="rt-cap">{cap}</div></div><!--/rt-->')
+            + '</div><table class="rt-t">' + head + ''.join(rows) + '</table>' + sens + f'<div class="rt-cap">{cap}</div></div><!--/rt-->')
 
 
 def mvc_html(r: dict | None) -> str:
@@ -211,7 +289,8 @@ CSS = ('<style id="rt-css">.rt{margin:14px 0 18px;border:1px solid #d9d3c3;borde
        '.rt-t{width:100%;border-collapse:collapse;font-size:13px}.rt-t th{text-align:left;font-weight:600;font-size:11px;color:#5a6378;'
        'border-bottom:1px solid #d9d3c3;padding:5px 6px}.rt-t td{border-bottom:1px solid #eee7d6;padding:6px;vertical-align:top}'
        '.rt-adcg{font-weight:700;color:#0f1f3d;background:#f4efe0}.rt-src{font-size:10.5px;color:#8a8f9c}'
-       '.rt-cap{font-size:11.5px;color:#6b7183;margin-top:8px;line-height:1.45}</style>')
+       '.rt-cap{font-size:11.5px;color:#6b7183;margin-top:8px;line-height:1.45}.rt-sub{font-weight:600;font-size:12px;color:#0f1f3d;margin:12px 0 4px}'
+       '.rt-imp{font-size:9.5px;padding:0 5px;border-radius:8px;background:#eee7d6;color:#7a6a3c;margin-left:4px}</style>')
 
 RET_HEAD = re.compile(r'(<h2[^>]*>\s*(?:8|7|III?)\s*·[^<]*Returns[^<]*</h2>)', re.I)
 FIN_HEAD = re.compile(r'(<h2[^>]*>\s*(?:6|5)\s*·[^<]*(?:Financials|Business Plan)[^<]*</h2>)', re.I)
