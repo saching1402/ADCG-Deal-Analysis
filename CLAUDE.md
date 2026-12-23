@@ -244,6 +244,19 @@ comment talks fees / carry / hurdle / net returns (`RT.FEE_TALK`), an update bri
 returns table (`<!--rt-->`, ADCG net vs materials net, Δ, assumptions) under the §8 Returns heading and the model-vs-IM / PPM
 table (`<!--mvc-->`) under §6 — memo and revise. Fail-soft: the step never stops a run. REVISE_SCORE_TASK: comments or new
 information that change facts MUST flow into the scores. Migration 0032 queued the SMART revise with the deal lead's comment.
+WHAT CHANGED (deal lead, 23-Dec-26 — site only, never in the memo): every new `MemoVersion` gets `snapshot` (overall, band,
+section scores, first returns case, facts) and `changes` (migration 0033) from `changes.record(job, version)` — called by
+stage_memo, stage_revise (stage detail "Summarising what changed") and run_bench (no narration). The app diffs score /
+band / section scores / net returns (ADCG or materials basis) / headline facts and the memo's h2 sections (`section_diff`:
+rewritten with % changed, added, removed; original heading text); triggers = comments applied in that version, new files
+(update result, or files uploaded since the previous version on a full re-run), mode; then a cheap Haiku call (label
+`changes`, `changes.TASK`) groups it into 2–5 themes {title, effect positive|negative|mixed|neutral, summary, sections,
+comment_ids} + a headline (fallback headline from the numbers; theme sections kept only when they match real headings).
+Migration 0034 backfilled older versions (numbers + sections, no themes). API: `memo_meta` carries `changes`. UI
+`components/WhatChanged.tsx`: `ChangeCard` above the memo (compact, dismissible per version via localStorage `wc-hidden`;
+KPIs score / net returns / section scores / sections rewritten; theme cards; "Every section, figure and comment →"
+details) and the deal tab **What changed** (before IC Q&A; `ChangesTimeline`); a section chip scrolls the memo frame to that
+h2 and flashes it (`jumpInFrame`; from the tab via sessionStorage `memo-jump`, opening older versions when needed).
 Prompts in `prompts.py`; framework + materials are prompt-cached.
 
 ## Frameworks (editable, versioned — Framework tab)

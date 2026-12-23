@@ -369,14 +369,15 @@ class DealCancel(APIView):
 
 def memo_meta(m: MemoVersion, n: int, latest_id: int | None) -> dict:
     return {'id': m.id, 'number': n, 'created_at': m.created_at, 'adcg_score': m.adcg_score, 'risk_score': m.risk_score,
-            'band': m.band, 'model': m.model, 'framework_version': m.framework_version, 'is_latest': m.id == latest_id}
+            'band': m.band, 'model': m.model, 'framework_version': m.framework_version, 'is_latest': m.id == latest_id,
+            'changes': m.changes or {}}
 
 
 class DealMemo(APIView):
     """GET → latest memo + version list; ?version=<id> → that version; ?list=1 → versions only."""
     def get(self, request, pk):
         d = get_object_or_404(Deal, pk=pk)
-        vs = list(d.memos.only('id', 'created_at', 'adcg_score', 'risk_score', 'band', 'model', 'framework_version'))
+        vs = list(d.memos.only('id', 'created_at', 'adcg_score', 'risk_score', 'band', 'model', 'framework_version', 'changes'))
         latest_id = vs[0].id if vs else None
         versions = [memo_meta(m, len(vs) - i, latest_id) for i, m in enumerate(vs)]
         if request.query_params.get('list'):

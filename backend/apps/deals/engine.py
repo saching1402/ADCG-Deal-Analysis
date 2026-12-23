@@ -35,6 +35,7 @@ from .roles import guess_role
 from . import extract
 from . import fund_analytics as fa
 from . import returns as RT
+from . import changes as CH
 from .scoring import ScoringError, score, score_header
 
 log = logging.getLogger('apps.deals')
@@ -824,9 +825,10 @@ def stage_memo(job: AnalysisJob, files, summary: dict, frag: str) -> None:
     deal.memo_html = out
     deal.save(update_fields=['memo_html', 'updated_at'])
     from .models import MemoVersion
-    MemoVersion.objects.create(deal=deal, job=job, html=out, adcg_score=deal.adcg_score, risk_score=deal.risk_score,
-                               band=deal.band, model=job.model, framework_version=job.framework_version)
+    v = MemoVersion.objects.create(deal=deal, job=job, html=out, adcg_score=deal.adcg_score, risk_score=deal.risk_score,
+                                   band=deal.band, model=job.model, framework_version=job.framework_version)
     note(job, 'Memo assembled')
+    CH.record(job, v)
 
 
 # ── CV pricing stance: no "GP on both sides / conflict" framing (deal lead, 01-Dec-26) ────────────────────
@@ -1120,6 +1122,8 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
     version.save(update_fields=['html'])
     deal.memo_html = doc
     deal.save(update_fields=['memo_html', 'updated_at'])
+    set_stage(job, 'revise', 'Summarising what changed')
+    CH.record(job, version)
     note(job, f'Memo v{deal.memos.count()} saved — ' + (f'{len(comments)} comment(s) applied' if comments else 'updated from the new materials')
          + (' and the new materials folded in' if update and comments else ''))
 
@@ -1404,8 +1408,9 @@ def run_bench(job: AnalysisJob) -> None:
                 fields.append('memo_html')
                 from .models import MemoVersion
                 last = deal.memos.order_by('-created_at').first()
-                MemoVersion.objects.create(deal=deal, job=job, html=new, model=job.model, adcg_score=getattr(last, 'adcg_score', None),
-                                           band=getattr(last, 'band', '') or '', framework_version=getattr(last, 'framework_version', None))
+                v = MemoVersion.objects.create(deal=deal, job=job, html=new, model=job.model, adcg_score=getattr(last, 'adcg_score', None),
+                                               band=getattr(last, 'band', '') or '', framework_version=getattr(last, 'framework_version', None))
+                CH.record(job, v, narrate_it=False)
         deal.save(update_fields=fields)
         job.result = {'benchmarks': len(bm), 'rated': s['rated'], 'funds': s['funds']}
         job.status, job.stage, job.stage_detail = Status.DONE, 'done', ''

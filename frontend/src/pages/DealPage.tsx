@@ -11,12 +11,13 @@ import { go } from '../lib/route'
 import { STAGE_STEPS, ago, bandClass, bytes } from '../lib/format'
 import { UpdateDialog } from '../components/UpdateDialog'
 import type { DealDetail, DealFile, Job } from '../types'
+import { ChangeCard, ChangesTimeline, jumpInFrame, type Changes } from '../components/WhatChanged'
 import { TrackBadge } from '../components/bits'
 import FilePicker from '../components/FilePicker'
 import { Logo } from '../components/Logo'
 import { type UploadItem, nameKey, rejectedText, replaceFile, uploadAll } from '../lib/upload'
 
-const TABS = [['memo', 'IC memo'], ['qa', 'IC Q&A'], ['criteria', 'Criteria'], ['scorecard', 'Scorecard'], ['risk', 'Risk review'], ['research', 'Research dossier'], ['files', 'Files'], ['runs', 'Runs'], ['activity', 'Activity']] as const
+const TABS = [['memo', 'IC memo'], ['changes', 'What changed'], ['qa', 'IC Q&A'], ['criteria', 'Criteria'], ['scorecard', 'Scorecard'], ['risk', 'Risk review'], ['research', 'Research dossier'], ['files', 'Files'], ['runs', 'Runs'], ['activity', 'Activity']] as const
 
 export default function DealPage({ id, tab }: { id: string; tab: string }) {
   const qc = useQueryClient()
@@ -120,6 +121,7 @@ export default function DealPage({ id, tab }: { id: string; tab: string }) {
       </div>
 
       {tab === 'memo' && <MemoTab d={d} onRun={d.can_edit && !running ? () => setRerun(true) : undefined} />}
+      {tab === 'changes' && <ChangesTab d={d} />}
       {tab === 'qa' && <ICQA d={d} />}
       {tab === 'criteria' && <CriteriaTab d={d} />}
       {tab === 'scorecard' && <ScorecardTab d={d} />}
@@ -252,7 +254,7 @@ function Progress({ job, canEdit, onRestart, onRerun }: { job: Job; canEdit: boo
   )
 }
 
-interface MemoVer { id: number; number: number; created_at: string; adcg_score: number | null; risk_score: number | null; band: string; model: string; framework_version: number | null; is_latest: boolean }
+interface MemoVer { id: number; number: number; created_at: string; adcg_score: number | null; risk_score: number | null; band: string; model: string; framework_version: number | null; is_latest: boolean; changes?: Changes }
 interface MemoResp { html: string; name: string; version: MemoVer | null; versions: MemoVer[] }
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -294,6 +296,21 @@ function MemoTab({ d, onRun }: { d: DealDetail; onRun?: () => void }) {
     queryFn: async () => (await api.get<MemoResp>(`/deals/${d.id}/memo/${wantId && wantId > 0 ? `?version=${wantId}` : ''}`)).data,
   })
   const versions = list?.versions ?? []
+  // a section picked on the "What changed" tab: open that version and scroll the memo to it
+  useEffect(() => {
+    const raw = sessionStorage.getItem('memo-jump')
+    if (!raw) return
+    const j = JSON.parse(raw) as { deal: string; version: number; section: string; latest: boolean }
+    if (j.deal !== d.id) return
+    if (!j.latest && pick !== j.version) { setPick(j.version); return }
+    if (!data) return
+    sessionStorage.removeItem('memo-jump')
+    let n = 0
+    const t = window.setInterval(() => { if (jumpInFrame(frame.current, j.section) || ++n > 20) window.clearInterval(t) }, 300)
+    return () => window.clearInterval(t)
+  }, [d.id, data, pick])
+  const [hidden, setHidden] = useState<Record<number, boolean>>(() => { try { return JSON.parse(localStorage.getItem('wc-hidden') || '{}') } catch { return {} } })
+  const hide = (id: number) => { const h = { ...hidden, [id]: true }; setHidden(h); try { localStorage.setItem('wc-hidden', JSON.stringify(h)) } catch { /* private mode */ } }
 
   const History = () => versions.length > 0 ? (
     <div className="memo-hist">
@@ -399,10 +416,31 @@ function MemoTab({ d, onRun }: { d: DealDetail; onRun?: () => void }) {
         <button className="btn btn-sm" onClick={() => document.getElementById('ic-qa')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>IC Q&amp;A ↓</button>
       </div>
       {pdf.err && <div className="err-box" style={{ marginBottom: 10 }}>Couldn't create the PDF: {pdf.err}</div>}
+      {v && v.changes?.prev_version && !hidden[v.id] && (
+        <ChangeCard v={v} compact onJump={sec => jumpInFrame(frame.current, sec)} onClose={() => hide(v.id)} />
+      )}
+      {v && v.changes?.prev_version && hidden[v.id] && (
+        <button className="wc-show" onClick={() => { const h = { ...hidden }; delete h[v.id]; setHidden(h); try { localStorage.setItem('wc-hidden', JSON.stringify(h)) } catch { /* */ } }}>
+          What changed in v{v.number} ↓</button>
+      )}
       <MemoReader d={d} html={data.html} memoId={v?.id ?? null} isLatest={!old && !unfinished} frameRef={frame} />
       {!old && <div className="qa-below"><ICQA d={d} compact /></div>}
     </div>
   )
+}
+
+function ChangesTab({ d }: { d: DealDetail }) {
+  const { data: list, isLoading } = useQuery({
+    queryKey: ['memo-list', d.id, d.memo_count], enabled: d.has_memo,
+    queryFn: async () => (await api.get<MemoResp>(`/deals/${d.id}/memo/?list=1`)).data,
+  })
+  if (!d.has_memo) return <div className="panel empty">No memo yet — the change history starts once there are two versions.</div>
+  if (isLoading || !list) return <div className="empty">Loading…</div>
+  return <ChangesTimeline versions={list.versions} onJump={(versionId, section) => {
+    const latest = list.versions[0]?.id === versionId
+    sessionStorage.setItem('memo-jump', JSON.stringify({ deal: d.id, version: versionId, section, latest }))
+    go(`deal-${d.id}/memo`)
+  }} />
 }
 
 function ScorecardTab({ d }: { d: DealDetail }) {

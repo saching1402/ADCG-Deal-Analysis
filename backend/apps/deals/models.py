@@ -193,6 +193,8 @@ class MemoVersion(models.Model):
     band = models.CharField(max_length=20, blank=True)
     model = models.CharField(max_length=60, blank=True)
     framework_version = models.IntegerField(null=True, blank=True)
+    snapshot = models.JSONField(default=dict, blank=True)   # score, sections, net returns, facts at this version (changes.py)
+    changes = models.JSONField(default=dict, blank=True)    # what changed vs the previous version — shown on the site, not in the memo
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

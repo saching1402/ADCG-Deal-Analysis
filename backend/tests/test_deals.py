@@ -372,7 +372,7 @@ def test_comments_and_revise_only_run(client, monkeypatch):
     assert client.post(f'/api/v1/deals/{did}/revise/', {}, format='json').status_code == 202
     job = engine.claim_next(); engine.run_job(job); job.refresh_from_db()
     assert job.status == 'done', job.error
-    assert calls == ['revise score', 'revise memo']                     # no digest / research / risk / integrate
+    assert calls == ['revise score', 'revise memo', 'changes']          # no digest / research / risk / integrate
     d = Deal.objects.get(pk=did)
     assert 'New findings' in d.memo_html and '<p>Old findings.</p>' not in d.memo_html and 'Old verdict' in d.memo_html
     assert 'Deal lead review — comments applied' in d.memo_html and 'Finding 3 rewritten' in d.memo_html
@@ -748,7 +748,7 @@ def test_update_with_new_files_only(client, monkeypatch):
     assert r.status_code == 202 and r.data['mode'] == 'update'
     job = engine.claim_next(); engine.run_job(job); job.refresh_from_db()
     assert job.status == 'done', job.error
-    assert [c for c in calls if not c.startswith('digest') and c != 'returns'] == ['update', 'revise score', 'revise memo']
+    assert [c for c in calls if not c.startswith('digest') and c not in ('returns', 'changes')] == ['update', 'revise score', 'revise memo']
     assert sum(c.startswith('digest') for c in calls) >= 1
     d = Deal.objects.get(pk=did)
     assert 'EBITDA 45.0' in d.memo_html and 'old model' not in d.memo_html and 'Untouched.' in d.memo_html
@@ -1238,3 +1238,13 @@ def test_net_returns_recomputed_on_adcg_terms_from_a_comment(client, monkeypatch
     assert m.count('<!--rt-->') == 1 and 'ADCG net on negotiated terms' in m and 'ADCG returns rise' not in m
     assert m.index('8 · Returns Analysis') < m.index('<!--rt-->') and 'Model vs IM / PPM' in m
     assert m.index('6 · Financials and Business Plan') < m.index('<!--mvc-->') < m.index('8 · Returns Analysis')
+    # what changed (site only): score, net returns, rewritten sections, the comment behind it — never in the memo
+    v = d.memos.first()
+    ch = v.changes
+    assert ch['prev_version'] >= 1 and 'score' in ch and ch['headline']
+    assert ch['net_returns']['moic_after'] == case['adcg_net_moic'] and ch['net_returns']['on_adcg_terms']
+    assert any(x['section'].startswith('8 ·') for x in ch['sections'])
+    assert ch['trigger']['mode'] == 'revise' and '1.5% management fee' in ch['trigger']['comments'][0]['text']
+    assert 'What changed' not in m and v.snapshot['returns']['adcg_net_moic'] == case['adcg_net_moic']
+    vers = client.get(f'/api/v1/deals/{did}/memo/?list=1').data['versions']
+    assert vers[0]['changes']['headline'] == ch['headline']

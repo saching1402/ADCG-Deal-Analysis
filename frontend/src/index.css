@@ -1118,3 +1118,50 @@ html.lenis,html.lenis body{height:auto}
 @media (max-width:700px){.run-notice{flex-wrap:wrap}.run-notice .rn-acts{flex-direction:row;width:100%;justify-content:flex-start}}
 
 .rf-same{display:block;font-size:11.5px;color:#7a8296;margin-top:2px}
+
+/* What changed — per-version briefing on the site (never in the memo) */
+.wc{border:1px solid var(--border);border-radius:4px;background:linear-gradient(180deg,#fbfaf6,#fff);padding:16px 18px;margin:0 0 14px}
+.wc-compact{background:linear-gradient(180deg,#f7f5ee,#fff)}
+.wc-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.wc-eyebrow{font:600 10.5px/1.4 var(--f-mono,'IBM Plex Mono',monospace);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.wc-eyebrow span{color:var(--subtle);letter-spacing:.06em;text-transform:none;font-weight:500;margin-left:6px}
+.wc-head{font-size:16px;font-weight:600;color:var(--navy);margin-top:4px;line-height:1.4}
+.wc-x{border:0;background:none;color:var(--subtle);cursor:pointer;font-size:14px;padding:2px 6px}
+.wc-kpis{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.wc-kpi{flex:1 1 180px;background:#fff;border:1px solid var(--border);border-radius:3px;padding:9px 12px;display:flex;flex-direction:column;gap:2px}
+.wc-kpi.wide{flex:2 1 300px}
+.wc-kpi span{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--subtle)}
+.wc-kpi b{font-size:15px;color:var(--navy);font-variant-numeric:tabular-nums}
+.wc-kpi i{font-style:normal;font-size:12px;color:var(--subtle)}
+.wc-kpi.up{border-left:3px solid #2f8f5b}.wc-kpi.up i{color:#2f8f5b}
+.wc-kpi.down{border-left:3px solid #b9473f}.wc-kpi.down i{color:#b9473f}
+.wc-moves{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.wc-moves em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:20px;background:#f1f3f7}
+.wc-moves em.up{background:#e7f4ec;color:#1f6b42}.wc-moves em.down{background:#fbeceb;color:#9a3a33}
+.wc-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:12px}
+.wc-theme{background:#fff;border:1px solid var(--border);border-top:3px solid #aab2c3;border-radius:3px;padding:10px 12px}
+.wc-theme.positive{border-top-color:#2f8f5b}.wc-theme.negative{border-top-color:#b9473f}.wc-theme.mixed{border-top-color:#c8952b}
+.wc-theme-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.wc-theme-h b{font-size:13.5px;color:var(--navy)}
+.wc-eff{font-size:10.5px;font-weight:600;padding:1px 8px;border-radius:20px;background:#eef0f4;color:#4a5368;white-space:nowrap}
+.wc-eff.positive{background:#e7f4ec;color:#1f6b42}.wc-eff.negative{background:#fbeceb;color:#9a3a33}.wc-eff.mixed{background:#fbf1dc;color:#8a6212}
+.wc-theme-s{font-size:13px;line-height:1.5;color:#33405a;margin-top:5px}
+.wc-theme-f{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.wc-sec{font:inherit;font-size:11.5px;border:1px solid #d9dfeb;background:#f7f9fc;color:var(--navy);border-radius:20px;padding:2px 9px;cursor:pointer}
+.wc-sec:hover{background:#eaf0fa}
+.wc-com{font-size:11.5px;color:#6b7183;font-style:italic}
+.wc-more,.wc-show{margin-top:10px;border:0;background:none;color:var(--navy);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:0}
+.wc-show{display:block;margin:0 0 10px}
+.wc-detail{margin-top:10px;border-top:1px dashed var(--border);padding-top:10px;display:grid;gap:12px}
+.wc-lbl{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--subtle);margin-bottom:5px}
+.wc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.wc-chip{display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:3px 9px;border-radius:20px;background:#f1f3f7;color:var(--navy)}
+.wc-chip button{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:0}
+.wc-chip i{font-style:normal;color:var(--subtle);font-size:11px}
+.wc-chip.added{background:#e7f4ec}.wc-chip.removed{background:#fbeceb;text-decoration:line-through}
+.wc-t{border-collapse:collapse;font-size:12.5px}.wc-t td{padding:3px 10px 3px 0}.wc-t .muted{color:var(--subtle)}
+.wc-coms{margin:0;padding-left:18px;font-size:12.5px;line-height:1.5;color:#33405a}
+.wc-coms q{display:block;color:var(--subtle);font-style:italic}
+.wc-coms span{color:var(--subtle)}
+.wc-intro{margin-bottom:14px}
+.wc-origin{font-size:12px;color:var(--subtle);padding:10px 4px}
