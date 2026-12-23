@@ -1147,6 +1147,10 @@ def _run_job(job: AnalysisJob) -> None:
         deal.status = Status.ERROR
     job.finished_at = timezone.now()
     job.save(update_fields=['status', 'stage', 'stage_detail', 'error', 'finished_at'])
+    newer = (deal.jobs.exclude(pk=job.pk).exclude(mode__in=SIDE_MODES)
+             .filter(status__in=[Status.QUEUED, Status.RUNNING]).order_by('-created_at').first())
+    if newer is not None:     # this run was restarted — the new run owns the deal's status
+        deal.status = newer.status
     deal.total_cost = sum(AnalysisJob.objects.filter(deal=deal).values_list('cost', flat=True))
     deal.save()
     from apps.audit.models import record

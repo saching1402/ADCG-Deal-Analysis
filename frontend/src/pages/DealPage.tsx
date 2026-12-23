@@ -50,6 +50,10 @@ export default function DealPage({ id, tab }: { id: string; tab: string }) {
     try { await api.patch(`/deals/${id}/`, body); await refetch(); void qc.invalidateQueries({ queryKey: ['deals'] }) } catch (e) { setMsg(errorText(e)) }
   }
   async function cancel() { await api.post(`/deals/${id}/cancel/`); await refetch() }
+  async function restart() {
+    try { await api.post(`/deals/${id}/restart/`); setMsg(null); await refetch(); void qc.invalidateQueries({ queryKey: ['deals'] }) }
+    catch (e) { setMsg(errorText(e)) }
+  }
   async function remove() {
     if (!window.confirm(`Delete ${d!.name} and all its files? This cannot be undone.`)) return
     await api.delete(`/deals/${id}/`); await qc.invalidateQueries({ queryKey: ['deals'] }); go('pipeline')
@@ -88,7 +92,7 @@ export default function DealPage({ id, tab }: { id: string; tab: string }) {
       {msg && <div className="err-box" style={{ marginBottom: 12 }}>{msg}</div>}
       {!running && d.files.length > 0 && (d.jobs[0]?.status === 'blocked' || d.files.some(f => f.status !== 'digested' && !f.archived_at))
         ? <FilesStatus d={d} onRun={() => setRerun(true)} onDone={() => { void refetch(); void qc.invalidateQueries({ queryKey: ['deals'] }) }} />
-        : (running || d.jobs[0]?.status === 'error') && d.jobs[0] && <><Progress job={d.jobs[0]} />
+        : (running || d.jobs[0]?.status === 'error') && d.jobs[0] && <><Progress job={d.jobs[0]} canEdit={d.can_edit} onRestart={restart} onRerun={() => setRerun(true)} />
           {running && d.files.length > 0 && <RunFiles d={d} onDone={() => { void refetch() }} />}</>}
 
       {(d.facts?.length > 0 || d.ev) && (
@@ -169,12 +173,61 @@ function RunFiles({ d, onDone }: { d: DealDetail; onDone: () => void }) {
   )
 }
 
-function Progress({ job }: { job: Job }) {
+const STAGE_NAME = (id: string) => [...UPDATE_STEPS, ...STAGE_STEPS, ...REVISE_STEPS].find(x => x.id === id)?.label ?? ''
+
+/** Plain-English notice for a run that is waiting, not being picked up, stuck or failed — with the one action that fixes it. */
+function RunNotice({ job, canEdit, onRestart, onRerun }: { job: Job; canEdit: boolean; onRestart: () => Promise<void>; onRerun: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const h = job.health
+  const failed = job.status === 'error' && job.error !== 'Cancelled'
+  const act = async () => { setBusy(true); try { await onRestart() } finally { setBusy(false) } }
+  if (failed) {
+    const resumable = ['integrate', 'score', 'memo'].includes(job.stage)
+    return (
+      <div className="run-notice bad">
+        <div className="rn-ic">!</div>
+        <div className="rn-body">
+          <div className="rn-t">The run stopped{job.stage ? ` at “${STAGE_NAME(job.stage) || job.stage}”` : ''}</div>
+          <div className="rn-d">{job.error.slice(0, 400)}</div>
+          <div className="rn-d muted">{resumable ? 'Trying again picks up at this step — the files, summary, research and risk review are reused, so it costs a fraction of a full run.' : 'Trying again keeps every file already read.'}</div>
+        </div>
+        {canEdit && <div className="rn-acts">
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void act()}>{busy ? 'Starting…' : resumable ? 'Try again from here' : 'Try again'}</button>
+          <button className="btn btn-sm btn-ghost" onClick={onRerun}>Change files or settings…</button>
+        </div>}
+      </div>
+    )
+  }
+  if (!h || !h.title) {
+    if (h?.state === 'queued') return <div className="rn-inline note">Queued {h.queued_before ? `behind ${h.queued_before} other run${h.queued_before > 1 ? 's' : ''}` : '— starting in a few seconds'}…</div>
+    return null
+  }
+  const warn = h.state === 'engine_down' || h.state === 'stalled'
+  return (
+    <div className={`run-notice${warn ? ' warn' : ''}`}>
+      <div className="rn-ic">{warn ? '!' : '⏳'}</div>
+      <div className="rn-body">
+        <div className="rn-t">{h.title}</div>
+        <div className="rn-d">{h.detail}</div>
+        {h.state === 'waiting' && h.ahead && h.ahead.length > 0 && <div className="rn-ahead">
+          {h.ahead.map((a, i) => <a key={i} href={`#deal-${a.deal_id}`}>{a.deal}{a.mode === 'qa' ? ' · IC Q&A' : a.mode === 'bench' ? ' · quartiles' : ''}{a.stage ? ` · ${STAGE_NAME(a.stage) || a.stage}` : ''}</a>)}
+        </div>}
+        {h.state === 'engine_down' && <div className="rn-d muted">Engine last seen {h.worker.last_seen_s == null ? 'never' : h.worker.last_seen_s < 90 ? `${h.worker.last_seen_s}s ago` : `${Math.round(h.worker.last_seen_s / 60)} min ago`} · waiting {Math.round((h.wait_s ?? 0) / 60) || '<1'} min</div>}
+      </div>
+      {canEdit && warn && <div className="rn-acts">
+        <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void act()}>{busy ? 'Starting…' : h.state === 'stalled' ? 'Restart from here' : 'Start again'}</button>
+      </div>}
+    </div>
+  )
+}
+
+function Progress({ job, canEdit, onRestart, onRerun }: { job: Job; canEdit: boolean; onRestart: () => Promise<void>; onRerun: () => void }) {
   const STEPS = job.mode === 'revise' ? REVISE_STEPS : job.mode === 'update' ? UPDATE_STEPS : STAGE_STEPS
   const idx = STEPS.findIndex(s => s.id === job.stage)
   const failed = job.status === 'error'
   return (
     <div className="panel">
+      <RunNotice job={job} canEdit={canEdit} onRestart={onRestart} onRerun={onRerun} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div className="panel-t" style={{ marginBottom: 0 }}>{failed ? (job.error === 'Cancelled' ? 'Run cancelled' : job.mode === 'revise' ? 'Revision failed' : job.mode === 'update' ? 'Update failed' : 'Analysis failed') : job.status === 'queued' ? 'Queued' : job.mode === 'revise' ? 'Revising the memo with your notes' : job.mode === 'update' ? 'Updating the memo with the new files' : 'Analysing'}</div>
         {!failed && <span className="dot" />}
@@ -189,7 +242,6 @@ function Progress({ job }: { job: Job }) {
         ))}
       </div>
       {job.stage_detail && !failed && <div className="note" style={{ marginBottom: 8 }}>{job.stage_detail}</div>}
-      {failed && job.error !== 'Cancelled' && <div className="err-box" style={{ marginBottom: 8 }}>{job.error}</div>}
       {job.log.length > 0 && <div className="log">{job.log.map((l, i) => <div key={i}>{l.t.slice(11, 19)} · {l.msg}</div>)}</div>}
     </div>
   )

@@ -19,7 +19,7 @@ from . import memo_css
 from . import engine, suggest, usage
 from .extract import ACCEPTED, ext_of, inspect
 from .roles import LABEL as ROLE_LABEL, ROLES, guess_role
-from .models import AnalysisJob, Deal, DealFile, MemoVersion, Stage, Status, Track
+from .models import AnalysisJob, AppSetting, Deal, DealFile, MemoVersion, Stage, Status, Track
 
 EDIT_FIELDS = ['name', 'website', 'track', 'sponsor', 'sector', 'sub_sector', 'notes', 'stage', 'ev', 'multiple',
                'leverage', 'one_liner', 'recommendation']
@@ -29,10 +29,76 @@ def can_edit(user) -> bool:
     return bool(user and (user.is_staff or getattr(user, 'role', '') in ('admin', 'analyst')))
 
 
+STALL_MIN = 20      # a running job with no logged step for this long is treated as stuck
+QUEUE_WAIT_S = 45  # a queued job older than this is explained (waiting behind others / engine not picking up)
+
+
+def worker_state() -> dict:
+    """The analysis engine's heartbeat (written every ~10 s by analysis_worker)."""
+    from datetime import datetime
+    hb = (AppSetting.objects.filter(key='worker').values_list('value', flat=True).first()) or {}
+    try:
+        age = (timezone.now() - datetime.fromisoformat(hb['at'])).total_seconds()
+    except Exception:
+        age = None
+    return {'alive': age is not None and age < 60, 'last_seen_s': None if age is None else int(age),
+            'running': hb.get('running') or [], 'slots': hb.get('slots') or 0}
+
+
+def last_activity(j: AnalysisJob):
+    from datetime import datetime
+    t = j.started_at or j.created_at
+    for e in reversed(j.log or []):
+        try:
+            return max(t, datetime.fromisoformat(e['t']))
+        except Exception:
+            continue
+    return t
+
+
+def health(j: AnalysisJob) -> dict | None:
+    """Plain-English state of a queued / running job: why it is waiting, or that it looks stuck, and what to do."""
+    if j.status not in (Status.QUEUED, Status.RUNNING):
+        return None
+    now = timezone.now()
+    w = worker_state()
+    if j.status == Status.QUEUED:
+        wait = int((now - j.created_at).total_seconds())
+        ahead = list(AnalysisJob.objects.filter(status=Status.RUNNING).exclude(pk=j.pk).select_related('deal')
+                     .order_by('started_at')[:6])
+        queued_before = AnalysisJob.objects.filter(status=Status.QUEUED, created_at__lt=j.created_at).count()
+        info = {'state': 'queued', 'wait_s': wait, 'worker': w, 'queued_before': queued_before,
+                'ahead': [{'deal': a.deal.name, 'deal_id': str(a.deal_id), 'mode': a.mode, 'stage': a.stage,
+                           'since': a.started_at} for a in ahead]}
+        if wait < QUEUE_WAIT_S:
+            return info
+        if not w['alive']:
+            info.update(state='engine_down', title='The analysis engine is not picking up runs',
+                        detail='It restarts by itself within a minute. If this run has not started by then, press '
+                               '“Start again” — nothing is lost: files already read are kept.')
+        elif ahead and len(ahead) >= max(1, w['slots']):
+            names = ', '.join(f"{a.deal.name}" for a in ahead)
+            info.update(state='waiting', title=f'Waiting for {len(ahead)} other run{"s" if len(ahead) > 1 else ""} to finish',
+                        detail=f'{names} {"is" if len(ahead) == 1 else "are"} using the analysis slots. This run starts '
+                               'automatically as soon as one is free.')
+        else:
+            info.update(state='engine_down', title='This run has not been picked up',
+                        detail='The engine is running but has not started this run. Press “Start again” to put it back '
+                               'in the queue — files already read are kept.')
+        return info
+    quiet = (now - last_activity(j)).total_seconds() / 60
+    info = {'state': 'running', 'quiet_min': int(quiet), 'worker': w}
+    if quiet >= STALL_MIN or (not w['alive'] and quiet >= 3):
+        info.update(state='stalled', title=f'No progress for {int(quiet)} minutes',
+                    detail='The run looks stuck. “Restart from here” starts it again and reuses what is already done '
+                           '(files read; summary, research and risk review when it stopped later on).')
+    return info
+
+
 def job_json(j: AnalysisJob | None):
     if not j:
         return None
-    return {'id': j.id, 'status': j.status, 'stage': j.stage, 'stage_detail': j.stage_detail, 'model': j.model,
+    return {'health': health(j), 'id': j.id, 'status': j.status, 'stage': j.stage, 'stage_detail': j.stage_detail, 'model': j.model,
             'cost': round(j.cost, 4), 'searches': j.searches, 'input_tokens': j.input_tokens, 'output_tokens': j.output_tokens,
             'error': j.error, 'log': j.log[-40:], 'allow_partial': j.allow_partial, 'created_at': j.created_at, 'started_at': j.started_at,
             'finished_at': j.finished_at, 'instructions': j.instructions, 'framework_version': j.framework_version, 'mode': j.mode, 'result': j.result or {}}
@@ -261,11 +327,36 @@ class DealAnalyze(APIView):
         return Response(job_json(job), status=202)
 
 
+class DealRestart(APIView):
+    """Start a stuck / not-picked-up run again: the old one is cancelled, an identical one queued; work done is reused."""
+    def post(self, request, pk):
+        if not can_edit(request.user):
+            return Response({'detail': 'Read-only account.'}, status=403)
+        d = get_object_or_404(Deal, pk=pk)
+        old = (d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode__in=['qa', 'bench'])
+               .order_by('-created_at').first())
+        if old is None:
+            old = d.jobs.exclude(mode__in=['qa', 'bench']).order_by('-created_at').first()
+            if old is None:
+                return Response({'detail': 'Nothing to restart — run the analysis first.'}, status=400)
+        if old.status in (Status.QUEUED, Status.RUNNING):
+            AnalysisJob.objects.filter(pk=old.pk).update(status=Status.ERROR, error='Cancelled', finished_at=timezone.now())
+            engine.note(old, f'Restarted by {request.user.get_username()} — a new run picks up from here')
+        d.files.filter(archived_at__isnull=True, status='digesting').update(status='uploaded')
+        job = engine.queue(d, request.user, old.model, old.instructions, allow_partial=old.allow_partial, mode=old.mode)
+        if old.result and old.mode in ('revise', 'update'):
+            job.result = {k: v for k, v in old.result.items() if k in ('with_materials',)}
+            job.save(update_fields=['result'])
+        engine.note(job, f'Started again from run #{old.pk}; '
+                         'files already read and finished steps are reused')
+        return Response(job_json(job), status=202)
+
+
 class DealCancel(APIView):
     def post(self, request, pk):
         if not can_edit(request.user):
             return Response({'detail': 'Read-only account.'}, status=403)
-        n = AnalysisJob.objects.filter(deal_id=pk, status__in=[Status.QUEUED, Status.RUNNING]).update(
+        n = AnalysisJob.objects.filter(deal_id=pk, status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode__in=['qa', 'bench']).update(
             status=Status.ERROR, error='Cancelled', finished_at=timezone.now())
         Deal.objects.filter(pk=pk, status__in=[Status.QUEUED, Status.RUNNING]).update(status=Status.DRAFT)
         return Response({'cancelled': n})

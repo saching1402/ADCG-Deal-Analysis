@@ -222,6 +222,15 @@ page), Download PDF / Word. Audit `analysis.qa`.
 RESUME (27-Nov-26): `engine.resumable` — if the previous full run failed at integrate / score / memo within 7 days, every live
 file is still `digested` and none was uploaded since, the next run reuses the opportunity summary, research and risk
 review and starts at the business-plan step (logged "Resuming the run of …"). `fa.from_files` uses `DealFile.name`.
+RUN HEALTH (deal lead, 23-Dec-26 — SMART run sat "Queued" with 0 of 10 files read): `analysis_worker` refills each slot
+as soon as its run ends (the old `pool.map` batch made a new run wait for every run in the batch, and one crashing run
+killed the worker for good); a crash is written on that job (`run_one`), claim errors are retried, a heartbeat goes to
+`AppSetting['worker']` every ~10 s, and `start.sh` restarts the worker if it ever exits. `views.health(job)` (in `job_json`)
+explains a queued run after 45 s — waiting behind named runs / engine not picking up (heartbeat > 60 s) — and flags a running
+run with no logged step for 20 min as stalled. `POST <id>/restart/` cancels the stuck run and queues an identical one
+(digests kept; `resumable` reuses summary/research/risk when it stopped later); a cancelled run finishing late never
+overwrites the new run's deal status. UI: `RunNotice` at the top of the progress card (blue waiting / amber stuck / red
+failed) with one action: Start again · Restart from here · Try again (from here) + "Change files or settings…".
 Prompts in `prompts.py`; framework + materials are prompt-cached.
 
 ## Frameworks (editable, versioned — Framework tab)

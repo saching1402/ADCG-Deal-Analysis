@@ -6,6 +6,14 @@ export interface Job {
   searches: number; input_tokens: number; output_tokens: number; error: string
   log: { t: string; msg: string }[]; created_at: string; started_at: string | null; finished_at: string | null
   instructions: string; allow_partial?: boolean; framework_version?: number | null; mode?: 'full' | 'revise' | 'update'; result?: { files?: string[]; summary?: string }
+  health?: JobHealth | null
+}
+
+export interface JobHealth {
+  state: 'queued' | 'waiting' | 'engine_down' | 'running' | 'stalled'
+  title?: string; detail?: string; wait_s?: number; quiet_min?: number; queued_before?: number
+  worker: { alive: boolean; last_seen_s: number | null; running: number[]; slots: number }
+  ahead?: { deal: string; deal_id: string; mode: string; stage: string; since: string | null }[]
 }
 
 export interface DealRow {

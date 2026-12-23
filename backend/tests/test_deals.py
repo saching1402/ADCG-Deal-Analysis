@@ -1128,3 +1128,60 @@ def test_benchmark_refresh_job_replaces_the_quartile_block(client, monkeypatch, 
     assert len(rows) == 1 and rows[0]['q'] == 1
     assert d.memo_html.count('fa-q"') == 1 and 'Cambridge Associates' in d.memo_html and '<p>Text.</p>' in d.memo_html
     assert d.memos.count() == 2 and d.status != 'running'
+
+
+def test_worker_survives_crash_refills_slots_and_restart(client, monkeypatch, settings):
+    """A crash in one run never stops the worker; the site explains a run nobody picks up and can start it again."""
+    import datetime as dt
+    from django.utils import timezone
+    from apps.deals.management.commands import analysis_worker as W
+    from apps.deals.models import AnalysisJob, AppSetting, Status
+    settings.ANALYSIS_CONCURRENCY = 1
+    settings.ANTHROPIC_API_KEY = 'sk-test'
+    a = Deal.objects.create(name='Crashco')
+    b = Deal.objects.create(name='Smart Managed Solutions')
+    ja, jb = engine.queue(a), engine.queue(b)
+    seen = []
+
+    def fake_run(job):
+        seen.append(job.deal.name)
+        if job.deal.name == 'Crashco':
+            raise RuntimeError('boom')
+        AnalysisJob.objects.filter(pk=job.pk).update(status=Status.DONE)
+    monkeypatch.setattr(engine, 'run_job', fake_run)
+
+    class SyncPool:        # the test database can't be shared across threads; run each slot inline
+        def __init__(self, max_workers): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def submit(self, fn, *a):
+            from concurrent.futures import Future
+            f = Future(); fn(*a); f.set_result(None); return f
+    monkeypatch.setattr(W, 'ThreadPoolExecutor', SyncPool)
+    monkeypatch.setattr(W, 'close_old_connections', lambda: None)
+    W.Command().handle(once=True)
+    ja.refresh_from_db(); jb.refresh_from_db()
+    assert seen == ['Crashco', 'Smart Managed Solutions']
+    assert ja.status == Status.ERROR and 'boom' in ja.error and jb.status == Status.DONE
+    assert AppSetting.objects.get(key='worker').value['slots'] == 1
+
+    # a queued run with a dead engine is explained, and "Start again" queues a fresh run
+    AnalysisJob.objects.update(created_at=timezone.now() - dt.timedelta(minutes=30))
+    jc = engine.queue(b)
+    AnalysisJob.objects.filter(pk=jc.pk).update(created_at=timezone.now() - dt.timedelta(minutes=3))
+    AppSetting.objects.filter(key='worker').update(value={'at': (timezone.now() - dt.timedelta(minutes=10)).isoformat(), 'slots': 1})
+    r = client.get(f'/api/v1/deals/{b.id}/')
+    h = r.json()['jobs'][0]['health']
+    assert h['state'] == 'engine_down' and 'not picking up' in h['title']
+    r = client.post(f'/api/v1/deals/{b.id}/restart/')
+    assert r.status_code == 202
+    jc.refresh_from_db()
+    assert jc.status == Status.ERROR and jc.error == 'Cancelled'
+    assert AnalysisJob.objects.filter(deal=b, status=Status.QUEUED).count() == 1
+
+    # a running run with no logged step for 25 minutes is flagged as stuck
+    new = AnalysisJob.objects.get(deal=b, status=Status.QUEUED)
+    AnalysisJob.objects.filter(pk=new.pk).update(status=Status.RUNNING, started_at=timezone.now() - dt.timedelta(minutes=25), log=[])
+    AppSetting.objects.filter(key='worker').update(value={'at': timezone.now().isoformat(), 'slots': 1})
+    h = client.get(f'/api/v1/deals/{b.id}/').json()['jobs'][0]['health']
+    assert h['state'] == 'stalled'

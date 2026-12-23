@@ -41,6 +41,11 @@ python -u manage.py seed_frameworks 2>&1 || echo "!!! framework seed failed"
 python -u manage.py seed_ledger --if-empty 2>&1 || echo "!!! ledger seed failed"
 
 echo "--- Starting analysis worker ---"
-python -u manage.py analysis_worker 2>&1 &
+# kept alive: if the worker ever exits (crash, out of memory) it is restarted within seconds
+( while true; do
+    python -u manage.py analysis_worker 2>&1
+    echo "!!! analysis worker exited ($?) - restarting in 5s"
+    sleep 5
+  done ) &
 
 wait $GUNICORN_PID
