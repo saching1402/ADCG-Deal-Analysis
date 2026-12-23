@@ -151,6 +151,29 @@ FIGURES THAT DIFFER BETWEEN DOCUMENTS (debt, leverage, EBITDA, EV, NAV, cash, ow
 """
 
 
+SPONSOR_EXPERIENCE_RULE = """\
+SPONSOR / MANAGER SECTOR EXPERIENCE — every framework (deal lead, 23-Dec-26):
+- Judge relevant experience by ADJACENCY, not an identical business. A sponsor that has backed businesses with the same
+  economics, customers and operating model counts (e.g. for a building M&E maintenance contractor: HVAC services,
+  facilities / maintenance & repair, engineering or technical services, testing & inspection — such as a prior engineering
+  services platform). Name those prior deals and outcomes as evidence.
+- It does NOT count where the economics differ — e.g. CDMOs, manufacturing, software or healthcare services for a
+  building-maintenance business. Don't mark a sponsor down for lacking the exact same business, and don't credit
+  unrelated deals just because they share a broad label ("business services").
+"""
+
+GOVERNANCE_RULE = """\
+GOVERNANCE & RIGHTS — ADCG'S POSITION (deal lead, 23-Dec-26; buyouts, co-invests, CVs, venture):
+- ADCG is almost always a small minority co-investor (typically 1–3%) alongside a lead sponsor / lead secondaries investor
+  / lead VC. ADCG does NOT need its own board seats, vetoes, drag / tag or exit rights — the lead negotiates them.
+- So never present ADCG's lack of special rights, information rights or exit rights as a risk, a con, a recommendation
+  theme or a reason for a lower score, and don't over-read the LPA / co-invest documents for it.
+- What matters is the LEAD's position: a control sponsor with the usual protections is fine; a lead that is itself a
+  MINORITY holder with weak exit / governance rights is a real concern (say so); a minority lead with strong control
+  rights is a positive. Score governance on that.
+"""
+
+
 def framework(track: str) -> str:
     """Framework text for a track ('buyout', 'vg', or 'auto' = both, for research) from the editable Framework tab."""
     from . import frameworks
@@ -164,7 +187,8 @@ def framework(track: str) -> str:
     house = frameworks.house_text(track)
     gps = frameworks.gps_text(track)
     return (body + ('\n\n' + gps if gps else '') + ('\n\n' + house if house else '') + '\n\n' + fw('lens.md')
-            + ('\n\n' + CV_STANCE if track == 'cv' else '') + '\n\n' + EVIDENCE_RULE + '\n\n' + RECONCILE_RULE)
+            + ('\n\n' + CV_STANCE if track == 'cv' else '') + '\n\n' + EVIDENCE_RULE + '\n\n' + RECONCILE_RULE
+            + '\n\n' + SPONSOR_EXPERIENCE_RULE + ('' if track == 'fund' else '\n\n' + GOVERNANCE_RULE))
 
 
 def system_blocks(track: str, extra: str = '') -> list[dict]:
@@ -708,6 +732,11 @@ RETURNS_TASK = """\
 RETURNS CASES, FEE TERMS AND MODEL vs IM / PPM (extraction only — the app does the arithmetic).
 From the materials above (IM / CIM / PPM / Excel model / QoE / sponsor memo) and the deal lead's comments and notes:
 
+0. ADCG IS THE CO-INVESTOR. Its net return = the DEAL-LEVEL gross return (the lead sponsor's / fund's gross on the
+   investment, before any investor-level fees) less ADCG's own fees. A "co-investor" case in the materials is the
+   materials' own view of a co-investor — never apply ADCG's fees on top of it. Mark each case "level": "deal" (deal /
+   fund-level gross before investor fees), "co_investor" (the materials' co-investor case) or "investor_net" (an LP /
+   feeder investor's net).
 1. "cases": every returns case the materials present (sponsor base / upside / downside, management, lender, CV lead's
    haircut…). For each: "name", "gross_moic", "gross_irr" (as "%"), "hold_years" (exit year minus entry; null if not
    stated), "net_moic_materials", "net_irr_materials" (the NET figures as the materials state them, null if none),

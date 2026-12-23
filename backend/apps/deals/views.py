@@ -373,6 +373,60 @@ def memo_meta(m: MemoVersion, n: int, latest_id: int | None) -> dict:
             'changes': m.changes or {}}
 
 
+def _items(fragment: str, limit: int = 12) -> list[dict]:
+    """<li> items of a list → [{title, text}] (title = the bold lead)."""
+    import html as _h
+    out = []
+    for li in re.findall(r'<li\b[^>]*>(.*?)</li>', fragment, re.S)[:limit]:
+        m = re.search(r'<(b|strong)\b[^>]*>(.*?)</\1>', li, re.S)
+        title = _h.unescape(re.sub(r'<[^>]+>', '', m.group(2))).strip(' .:—-') if m else ''
+        rest = li[m.end():] if m else li
+        rest = re.sub(r'<(svg|table)\b.*?</\1>', ' ', rest, flags=re.S)
+        text = re.sub(r'\s+', ' ', _h.unescape(re.sub(r'<[^>]+>', ' ', rest))).strip(' .:—-')
+        if not title:
+            title, text = (text[:90] + ('…' if len(text) > 90 else '')), ''
+        out.append({'title': title[:140], 'text': text[:320]})
+    return out
+
+
+def pros_cons(doc: str) -> dict:
+    """Pros, cons and key risks lifted from the memo's Part II (two stacked numbered lists + the risk list)."""
+    m = re.search(r'<h2[^>]*>\s*II\s*·.*?(?=<div class="part-h"><span>III|<h2[^>]*>\s*III\.|<h2 class="part">\s*III|$)', doc or '', re.S)
+    part = m.group(0) if m else ''
+    if not part:
+        return {'pros': [], 'cons': [], 'risks': []}
+    risks_m = re.search(r'<(ol|ul)[^>]*class="[^"]*risk-list[^"]*"[^>]*>.*?</\1>', part, re.S)
+    risks = _items(risks_m.group(0), 8) if risks_m else []
+    body = part.replace(risks_m.group(0), '') if risks_m else part
+    lists = re.findall(r'<ol\b[^>]*>.*?</ol>', body, re.S)
+    if len(lists) < 2:   # pros / cons under their own headings as <ul>
+        lists = re.findall(r'<(?:ol|ul)\b[^>]*>.*?</(?:ol|ul)>', body, re.S)
+    if not risks:
+        rm = re.search(r'<h3[^>]*>[^<]*Key risks.*?</h3>(.*)', part, re.S | re.I)
+        if rm:
+            paras = re.findall(r'<p\b[^>]*>(.*?)</p>', rm.group(1), re.S)[:8]
+            risks = _items(''.join(f'<li>{p_}</li>' for p_ in paras), 8)
+    return {'pros': _items(lists[0]) if lists else [], 'cons': _items(lists[1]) if len(lists) > 1 else [], 'risks': risks}
+
+
+class DealSnapshot(APIView):
+    """GET → the deal at a glance: score, section scores, spider axes, net returns, pros / cons / key risks."""
+    def get(self, request, pk):
+        d = get_object_or_404(Deal, pk=pk)
+        sc, s = d.scorecard or {}, d.summary or {}
+        secs = [{'name': x.get('name'), 'weight': x.get('weight'), 'score': (s.get('sections') or {}).get(x.get('name'), x.get('score'))}
+                for x in sc.get('sections') or [] if isinstance(x, dict)]
+        spider = sc.get('spider')
+        if not spider and secs:
+            from .spider import axes
+            spider = axes(sc, s)
+        latest = d.memos.only('id').first()
+        return Response({'overall': s.get('overall', d.adcg_score), 'band': s.get('band', d.band), 'sections': secs,
+                         'spider': spider or [], 'returns': (d.returns or {}).get('cases', [])[:3],
+                         'adcg_terms': bool((d.returns or {}).get('adcg_terms')), 'facts': d.facts or [],
+                         'memo_version': d.memos.count() if latest else None, **pros_cons(d.memo_html)})
+
+
 class DealMemo(APIView):
     """GET → latest memo + version list; ?version=<id> → that version; ?list=1 → versions only."""
     def get(self, request, pk):

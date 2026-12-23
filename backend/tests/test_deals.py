@@ -372,7 +372,7 @@ def test_comments_and_revise_only_run(client, monkeypatch):
     assert client.post(f'/api/v1/deals/{did}/revise/', {}, format='json').status_code == 202
     job = engine.claim_next(); engine.run_job(job); job.refresh_from_db()
     assert job.status == 'done', job.error
-    assert calls == ['revise score', 'revise memo', 'changes']          # no digest / research / risk / integrate
+    assert [c for c in calls if c not in ('memo check', 'memo fix', 'changes', 'spider')] == ['revise score', 'revise memo']   # no digest / research / risk / integrate
     d = Deal.objects.get(pk=did)
     assert 'New findings' in d.memo_html and '<p>Old findings.</p>' not in d.memo_html and 'Old verdict' in d.memo_html
     assert 'Deal lead review — comments applied' in d.memo_html and 'Finding 3 rewritten' in d.memo_html
@@ -748,7 +748,7 @@ def test_update_with_new_files_only(client, monkeypatch):
     assert r.status_code == 202 and r.data['mode'] == 'update'
     job = engine.claim_next(); engine.run_job(job); job.refresh_from_db()
     assert job.status == 'done', job.error
-    assert [c for c in calls if not c.startswith('digest') and c not in ('returns', 'changes')] == ['update', 'revise score', 'revise memo']
+    assert [c for c in calls if not c.startswith('digest') and c not in ('returns', 'changes', 'memo check', 'memo fix', 'spider')] == ['update', 'revise score', 'revise memo']
     assert sum(c.startswith('digest') for c in calls) >= 1
     d = Deal.objects.get(pk=did)
     assert 'EBITDA 45.0' in d.memo_html and 'old model' not in d.memo_html and 'Untouched.' in d.memo_html
@@ -1258,3 +1258,52 @@ def test_net_returns_recomputed_on_adcg_terms_from_a_comment(client, monkeypatch
     assert 'What changed' not in m and v.snapshot['returns']['adcg_net_moic'] == case['adcg_net_moic']
     vers = client.get(f'/api/v1/deals/{did}/memo/?list=1').data['versions']
     assert vers[0]['changes']['headline'] == ch['headline']
+
+
+def test_memo_check_dedupes_orders_and_corrects_part_iii():
+    """III.3 after III.4/III.5 and a repeated III.4/III.5 are fixed; stated scores follow the scorecard (deal lead, 23-Dec-26)."""
+    from apps.deals import memo_check as MC
+    names = ['Sector Focus', 'Sponsor Quality', 'Business Quality', 'Valuation & Leverage', 'Alignment']
+    sc = {'sections': [{'name': n, 'weight': w} for n, w in zip(names, [15, 20, 30, 20, 15])]}
+    summ = {'sections': dict(zip(names, [6.0, 7.2, 6.8, 5.1, 6.5])), 'overall': 6.4}
+    h = lambda n, t, sc_, w: f'<h2>III.{n} · {t}</h2><p>Scores <b>{sc_} / 10</b> · weight {w}%</p>'
+    doc = ('<div class="wrap"><h2 class="part">II · Investment Pros and Cons</h2><p>x</p>'
+           '<div class="part-h"><span>III</span>ADCG Buyout Deal Scoring</div>'
+           + h(1, 'Sector Focus', '6.0', 15) + h(2, 'Sponsor Quality', '7.2', 20) + h(4, 'Valuation &amp; Leverage', '5.1', 20)
+           + h(5, 'Alignment', '6.5', 15) + h(3, 'Business Quality', '9.9', 30) + h(4, 'Valuation &amp; Leverage', '4.0', 25)
+           + h(5, 'Alignment', '6.5', 15) + '<section class="scorecard">bars</section>'
+           '<h2 class="part">IV · Recommendation and Next Steps</h2><p>y</p></div><footer>f</footer>')
+    out, found = MC.structural(doc, sc, summ)
+    heads = re.findall(r'<h2>(III\.\d+ · [^<]+)</h2>', out)
+    assert heads == ['III.1 · Sector Focus', 'III.2 · Sponsor Quality', 'III.3 · Business Quality',
+                     'III.4 · Valuation &amp; Leverage', 'III.5 · Alignment'], heads
+    assert '6.8 / 10' in out and '9.9 / 10' not in out and '4.0 / 10' not in out and 'weight 25%' not in out
+    kinds = ' | '.join(f['issue'] for f in found)
+    assert 'Appeared 2 times' in kinds and 'reordered' in kinds and 'score 9.9 → 6.8' in kinds
+
+
+def test_spider_snapshot_and_co_investor_returns(client):
+    from apps.deals import spider as SP, returns as RT
+    sc = {'sections': [{'name': n, 'weight': 20, 'criteria': [{'name': 'c', 'score': s, 'rationale': f'{n} reason. more'}]}
+                       for n, s in [('Sector Focus', 6), ('Sponsor Quality', 8), ('Business Quality', 7), ('Valuation & Leverage', 4), ('Alignment', 6)]]}
+    summ = {'sections': {'Sector Focus': 6.0, 'Sponsor Quality': 8.0, 'Business Quality': 7.0, 'Valuation & Leverage': 4.0, 'Alignment': 6.0}}
+    ax = SP.axes(sc, summ)
+    assert [a['label'] for a in ax][:2] == ['Sector', 'Sponsor'] and ax[3]['note'] == 'Valuation & Leverage reason.'
+    svg = SP.svg(ax)
+    texts = ' '.join(re.findall(r'>([^<]+)</text>', svg))
+    assert svg.startswith('<svg') and not re.search(r'\d', texts)                     # a shape, no numbers
+    doc = SP.insert('<h2>8 · Returns</h2><p>r</p><h2 class="part">II · Investment Pros and Cons</h2>', ax)
+    assert doc.index('<!--spider-->') < doc.index('II · Investment') and doc.count('<!--spider-->') == 1
+    # ADCG is the co-investor: fees go on the deal-level gross only
+    r = RT.compute({'cases': [{'name': 'Fund level', 'level': 'deal', 'gross_moic': '3.42x', 'hold_years': 4.8},
+                              {'name': 'Co-investor', 'level': 'co_investor', 'gross_moic': '3.28x', 'hold_years': 4.2}],
+                    'adcg_fees': {'mgmt_fee': '1.5%', 'carry': '20%', 'hurdle': '8%'}})
+    assert r['cases'][0]['adcg_net_moic'] and 'adcg_net_moic' not in r['cases'][1]
+    # snapshot: pros / cons / risks lifted from the memo
+    d = Deal.objects.create(name='Snap', scorecard=sc, summary=dict(summ, overall=6.2, band='Neutral'),
+                            memo_html='<h2 class="part">II · Investment Pros and Cons</h2><ol class="pc-list"><li><b>Low leverage</b> 3.1x vs 5x.</li></ol>'
+                                      '<ol class="pc-list"><li><b>Rich price</b> 14.7x.</li></ol><ol class="risk-list"><li><b>Valuation —</b> high.</li></ol>'
+                                      '<div class="part-h"><span>III</span>Scoring</div>')
+    j = client.get(f'/api/v1/deals/{d.id}/snapshot/').json()
+    assert j['pros'][0]['title'] == 'Low leverage' and j['cons'][0]['title'] == 'Rich price' and j['risks'][0]['title'] == 'Valuation'
+    assert len(j['spider']) == 5 and j['overall'] == 6.2

@@ -159,7 +159,8 @@ def record(job, version, narrate_it: bool = True) -> None:
         deal = version.deal
         snap = snapshot(deal)
         prev = deal.memos.filter(created_at__lt=version.created_at).exclude(pk=version.pk).order_by('-created_at').first()
-        ch = {'first': prev is None, 'trigger': triggers(deal, job, version, prev)}
+        ch = {'first': prev is None, 'trigger': triggers(deal, job, version, prev),
+              'checks': list((getattr(job, 'result', None) or {}).get('checks') or [])[:20]}
         if prev is not None:
             psnap = prev.snapshot or {'overall': prev.adcg_score, 'band': prev.band}
             num = numbers(psnap, snap)

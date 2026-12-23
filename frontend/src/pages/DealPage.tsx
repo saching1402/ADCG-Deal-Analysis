@@ -12,6 +12,7 @@ import { STAGE_STEPS, ago, bandClass, bytes } from '../lib/format'
 import { UpdateDialog } from '../components/UpdateDialog'
 import type { DealDetail, DealFile, Job } from '../types'
 import { ChangeCard, ChangesTimeline, jumpInFrame, type Changes } from '../components/WhatChanged'
+import { GlanceCard, SnapshotPanel } from '../components/Spider'
 import { TrackBadge } from '../components/bits'
 import FilePicker from '../components/FilePicker'
 import { Logo } from '../components/Logo'
@@ -35,6 +36,7 @@ export default function DealPage({ id, tab }: { id: string; tab: string }) {
     if (/[?&]run=1/.test(window.location.hash)) history.replaceState(null, '', window.location.hash.replace(/[?&]run=1/, ''))
   }, [])
   const [editing, setEditing] = useState(false)
+  const [snap, setSnap] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const running = d?.status === 'queued' || d?.status === 'running'
   const prevRunning = useRef(running)
@@ -112,6 +114,9 @@ export default function DealPage({ id, tab }: { id: string; tab: string }) {
         </div>
       )}
 
+      {d.has_memo && !running && <GlanceCard id={d.id} memoKey={`${d.memo_count}-${d.adcg_score}`} onOpen={() => setSnap(true)} />}
+      {snap && <SnapshotPanel id={d.id} name={d.name} memoKey={`${d.memo_count}-${d.adcg_score}`} onClose={() => setSnap(false)} />}
+
       <div className="tabs">
         {TABS.map(([k, l]) => (
           <button key={k} className={`tab${tab === k ? ' on' : ''}`} onClick={() => go(`deal-${id}/${k}`)}>
@@ -120,7 +125,7 @@ export default function DealPage({ id, tab }: { id: string; tab: string }) {
         ))}
       </div>
 
-      {tab === 'memo' && <MemoTab d={d} onRun={d.can_edit && !running ? () => setRerun(true) : undefined} />}
+      {tab === 'memo' && <MemoTab d={d} onRun={d.can_edit && !running ? () => setRerun(true) : undefined} onSnapshot={() => setSnap(true)} />}
       {tab === 'changes' && <ChangesTab d={d} />}
       {tab === 'qa' && <ICQA d={d} />}
       {tab === 'criteria' && <CriteriaTab d={d} />}
@@ -258,7 +263,7 @@ interface MemoVer { id: number; number: number; created_at: string; adcg_score: 
 interface MemoResp { html: string; name: string; version: MemoVer | null; versions: MemoVer[] }
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-function MemoTab({ d, onRun }: { d: DealDetail; onRun?: () => void }) {
+function MemoTab({ d, onRun, onSnapshot }: { d: DealDetail; onRun?: () => void; onSnapshot?: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [pick, setPick] = useState<number | null>(null)       // a version chosen from History
   const [pdf, setPdf] = useState<{ busy: boolean; err: string }>({ busy: false, err: '' })
@@ -407,6 +412,7 @@ function MemoTab({ d, onRun }: { d: DealDetail; onRun?: () => void }) {
             {versions.map(x => <option key={x.id} value={x.id}>v{x.number} · {when(x.created_at)}{x.is_latest ? ' (latest)' : ''}</option>)}
           </select>
         )}
+        {onSnapshot && !old && <button className="btn btn-sm snap-btn" onClick={onSnapshot} title="Score, spider chart, pros & cons and key risks at a glance">◈ Snapshot</button>}
         <button className="btn btn-sm btn-primary" onClick={downloadPdf} disabled={pdf.busy}>{pdf.busy ? 'Preparing PDF…' : 'Download PDF'}</button>
         <button className="btn btn-sm" onClick={download}>Download HTML</button>
         {d.has_dashboard && <button className="btn btn-sm" onClick={downloadDashboard} disabled={dash}>{dash ? 'Preparing…' : 'Track-record dashboard'}</button>}

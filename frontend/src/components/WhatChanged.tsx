@@ -10,6 +10,7 @@ export interface Changes {
   net_returns?: { case?: string; moic_before: number | null; moic_after: number | null; irr_before: number | null; irr_after: number | null; on_adcg_terms?: boolean; materials_moic?: number | null; materials_irr?: number | null }
   facts?: { fact: string; before: string | null; after: string | null }[]
   sections?: { section: string; kind: 'rewritten' | 'added' | 'removed'; pct: number }[]
+  checks?: { section: string; issue: string; fix?: string; fixed: boolean; by: 'app' | 'review' }[]
 }
 export interface VersionLite { id: number; number: number; created_at: string; adcg_score: number | null; band: string; changes?: Changes }
 
@@ -62,6 +63,7 @@ export function ChangeCard({ v, onJump, compact, onClose }: { v: VersionLite; on
           <i>{r.on_adcg_terms && r.materials_moic != null ? `materials: ${x(r.materials_moic)} / ${pc(r.materials_irr)}` : 'as the materials state them'}</i></div>}
         {moved.length > 0 && <div className="wc-kpi wide"><span>Section scores</span>
           <div className="wc-moves">{moved.map(q => <em key={q.section} className={q.delta > 0 ? 'up' : 'down'}>{q.section} {q.before.toFixed(1)} → {q.after.toFixed(1)}</em>)}</div></div>}
+        {(c.checks ?? []).length > 0 && <div className="wc-kpi"><span>Quality check</span><b>{(c.checks ?? []).filter(k => k.fixed).length} of {(c.checks ?? []).length} fixed</b><i>see details</i></div>}
         {rew.length > 0 && <div className="wc-kpi"><span>Memo sections</span><b>{rew.length} rewritten</b><i>{(c.sections ?? []).length - rew.length ? `${(c.sections ?? []).length - rew.length} removed` : 'see below'}</i></div>}
       </div>
 
@@ -88,6 +90,9 @@ export function ChangeCard({ v, onJump, compact, onClose }: { v: VersionLite; on
               <span key={q.section} className={`wc-chip ${q.kind}`}>
                 {onJump && q.kind !== 'removed' ? <button onClick={() => onJump(q.section)}>{q.section} ↗</button> : q.section}
                 <i>{q.kind === 'rewritten' ? `${Math.max(1, q.pct)}% changed` : q.kind}</i></span>))}</div></div>}
+          {(c.checks ?? []).length > 0 && <div className="wc-block"><div className="wc-lbl">Quality check — caught before the memo was saved</div>
+            <ul className="wc-checks">{c.checks!.map((k, i) => <li key={i} className={k.fixed ? 'ok' : 'open'}>
+              <b>{k.fixed ? '✓' : '!'}</b> {onJump ? <button className="wc-sec" onClick={() => onJump(k.section)}>{k.section} ↗</button> : <span className="wc-sec">{k.section}</span>} {k.issue}{!k.fixed && ' — not fixed automatically, check this'}</li>)}</ul></div>}
           {(c.facts ?? []).length > 0 && <div className="wc-block"><div className="wc-lbl">Headline figures</div>
             <table className="wc-t"><tbody>{(c.facts ?? []).map(f => <tr key={f.fact}><td>{f.fact}</td><td className="muted">{f.before ?? '—'}</td><td>→</td><td><b>{f.after ?? '—'}</b></td></tr>)}</tbody></table></div>}
           {(c.trigger?.comments ?? []).length > 0 && <div className="wc-block"><div className="wc-lbl">Comments applied</div>

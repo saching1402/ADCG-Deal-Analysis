@@ -36,6 +36,8 @@ from . import extract
 from . import fund_analytics as fa
 from . import returns as RT
 from . import changes as CH
+from . import memo_check as MC
+from . import spider as SP
 from .scoring import ScoringError, score, score_header
 
 log = logging.getLogger('apps.deals')
@@ -854,7 +856,9 @@ def stage_memo(job: AnalysisJob, files, summary: dict, frag: str) -> None:
            .replace('{{BODY}}', body)
            .replace('{{FOOTER}}', f'ADCG · Mindari / Deal Analysis · skill-derived ({job.model}) — reconcile to live ADCG app · {today}'))
     out = RT.insert(out, deal.returns)
+    out = SP.insert(out, SP.refresh(job, deal))   # the deal at a glance, just before the Pros & Cons
     out = cv_language_guard(job, deal, out, system)
+    out = MC.run(job, deal, out, system)       # duplicates, Part III order, scores vs scorecard, inconsistencies
     deal.memo_html = out
     deal.save(update_fields=['memo_html', 'updated_at'])
     from .models import MemoVersion
@@ -1136,7 +1140,11 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
         doc = returns_sweep(job, deal, doc, system, done)
     if deal.returns or '<!--rt-->' in doc:
         doc = RT.insert(doc, deal.returns)
+    if deal.scorecard and (summary or not (deal.scorecard or {}).get('spider')):   # scores moved → fresh chart
+        SP.refresh(job, deal)
+    doc = SP.insert(doc, (deal.scorecard or {}).get('spider') or [])
     doc = cv_language_guard(job, deal, doc, system)
+    doc = MC.run(job, deal, doc, system)       # every revision / update is checked too
 
     responses = {str(r.get('id')): str(r.get('response') or '') for r in meta.get('responses') or [] if isinstance(r, dict)}
     version = MemoVersion(deal=deal, job=job, html='', adcg_score=deal.adcg_score, band=deal.band, model=job.model,

@@ -141,10 +141,13 @@ def compute(meta: dict) -> dict:
                'basis': str(c.get('basis') or '')[:160], 'source': str(c.get('source') or '')[:120]}
         if not gm and gi and hold:
             row['gross_moic'] = gm = round((1 + gi) ** hold, 2)
-        if has_terms and gm and hold:
+        row['level'] = c.get('level') if c.get('level') in ('deal', 'co_investor', 'investor_net') else 'deal'
+        # ADCG is the co-investor: its fees apply to the DEAL-level gross only, never on top of another investor's case
+        if has_terms and gm and hold and row['level'] == 'deal':
             row.update({'adcg_' + k: v for k, v in net_from_gross(gm, hold, terms['fee'] or 0, terms['carry'] or 0,
                                                                   terms['hurdle'] or 0, terms['catch_up']).items()})
         cases.append(row)
+    cases.sort(key=lambda c: c['level'] != 'deal')   # the deal-level case leads (headline "Net to ADCG")
     mf = meta.get('materials_fees') if isinstance(meta.get('materials_fees'), dict) else {}
     # the materials' own fee model, calibrated on a case they give both gross and net for — then figures they give only
     # net (sensitivities, offering case) are restated: implied gross → ADCG net
@@ -239,6 +242,10 @@ def block_html(r: dict | None) -> str:
             di = (c.get('adcg_net_irr') or 0) - (c.get('net_irr_materials') or 0) if c.get('net_irr_materials') is not None else None
             d = f'{dm:+.2f}×' + (f' / {di * 100:+.1f} pts' if di is not None else '')
         src = f'<div class="rt-src">{e(c["source"])}</div>' if c.get('source') else ''
+        lvl = {'co_investor': 'co-investor case as the materials show it — ADCG fees not applied on top',
+               'investor_net': 'an investor\'s net view — for reference'}.get(c.get('level', 'deal'))
+        if lvl:
+            src = (src or '') + f'<div class="rt-src">{e(lvl)}</div>'
         adcg = (f'<td class="rt-adcg">{_x(c.get("adcg_net_moic"))} / {_p(c.get("adcg_net_irr"))}</td><td>{d}</td>' if t else '')
         rows.append(f'<tr><td><b>{e(c["name"])}</b>{src}</td>'
                     f'<td>{_x(c["gross_moic"])} / {_p(c["gross_irr"])}</td><td>{c["hold_years"] or "—"} yrs</td>'

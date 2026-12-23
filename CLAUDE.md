@@ -265,6 +265,27 @@ Migration 0034 backfilled older versions (numbers + sections, no themes). API: `
 KPIs score / net returns / section scores / sections rewritten; theme cards; "Every section, figure and comment →"
 details) and the deal tab **What changed** (before IC Q&A; `ChangesTimeline`); a section chip scrolls the memo frame to that
 h2 and flashes it (`jumpInFrame`; from the tab via sessionStorage `memo-jump`, opening older versions when needed).
+MEMO QUALITY CHECK (deal lead, 23-Dec-26 — SMART had III.3 after III.4/III.5 and III.4/III.5 twice): `memo_check.run`
+at the end of stage_memo and stage_revise (so every comment / update run too), before the version is saved:
+`structural` (app, exact) keeps one copy of any repeated section (Part III matched by the framework section it covers;
+the copy whose stated score matches wins), puts Part III back in framework order numbered by framework position (summary
+= n+1) and corrects each sub-section's stated "x / 10" and "weight y%" to the scorecard; then `review_and_fix` (label
+`memo check` → findings JSON: contradicting figures, text vs computed scores / net returns, repeated content, broken house
+rules; `memo fix` rewrites the flagged sections). Findings → `job.result.checks` → `MemoVersion.changes.checks` → "Quality
+check" KPI + list in the What-changed card. Fail-soft.
+RULES (deal lead, 23-Dec-26, `prompts.framework`): `SPONSOR_EXPERIENCE_RULE` (all tracks — adjacent businesses with the same
+economics count, unrelated ones don't) and `GOVERNANCE_RULE` (non-fund — ADCG is a ~1–3% co-investor; its own lack of
+rights is never a risk / con / score reason; judge the LEAD's rights; a minority lead with weak rights is a concern).
+RETURNS: ADCG IS THE CO-INVESTOR — RETURNS_TASK marks each case `level` deal | co_investor | investor_net; `RT.compute` applies
+ADCG's fees to `deal`-level gross only (co-investor cases shown "as the materials show it"); the deal-level case leads.
+SPIDER CHART (deal lead, 23-Dec-26): `spider.py` — `axes(scorecard, summary)` (exact section scores, fallback note = most
+telling rationale), `refresh(job, deal)` (Haiku label `spider`: ≤12-word comparative note per axis) → `scorecard.spider`;
+`svg` (shape only, no numbers, coloured dots) + `insert` (`<!--spider-->` figure just before "II · Investment Pros and
+Cons") in stage_memo and stage_revise (refreshed when scores move). Migration 0036 backfilled axes. `GET <id>/snapshot/`
+(`views.DealSnapshot` + `pros_cons(memo_html)`: pros / cons = the two lists in Part II, risks = `.risk-list` or Key-risks
+paragraphs) → UI `components/Spider.tsx`: `GlanceCard` on the deal page above the tabs (spider + top 3 pros / cons) and
+`SnapshotPanel` slide-out (score, section bars with weights, spider, net returns, every pro / con / key risk) from the
+memo toolbar's "◈ Snapshot". Migration 0037 adds the deal lead's 4-point comment to SMART and queues (or joins) a revise.
 Prompts in `prompts.py`; framework + materials are prompt-cached.
 
 ## Frameworks (editable, versioned — Framework tab)
