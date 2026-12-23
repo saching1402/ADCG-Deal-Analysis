@@ -261,8 +261,13 @@ class DealFiles(APIView):
             h.update(chunk)
         sha = h.hexdigest()
         dup = d.files.filter(sha256=sha).first()
-        if dup:
-            return Response(file_json(dup), status=200)
+        if dup:   # identical content is kept once; the other name is remembered so the deal lead sees where it went
+            if up.name[:255] != dup.name:
+                r = dict(dup.readability or {})
+                r['same_as'] = sorted(set((r.get('same_as') or []) + [up.name[:255]]))[:20]
+                DealFile.objects.filter(pk=dup.pk).update(readability=r)
+                dup.readability = r
+            return Response({**file_json(dup), 'duplicate_of': dup.name}, status=200)
         # readability check before the file is accepted (local, no API cost)
         up.seek(0)
         chk = inspect(up.name, up.read())
@@ -653,7 +658,15 @@ class DealRevise(APIView):
             return Response({'detail': 'There is no memo to revise yet — run the analysis first.'}, status=400)
         n = d.comments.filter(status='open').count()
         if not n:
-            return Response({'detail': 'Add at least one comment to the memo first.'}, status=400)
+            done = d.comments.filter(status='applied').select_related('applied_in').order_by('-created_at').first()
+            if done is not None:
+                nv = d.memos.filter(created_at__lte=done.applied_in.created_at).count() if done.applied_in else None
+                when = timezone.localtime(done.applied_in.created_at).strftime('%d %b %H:%M') if done.applied_in else ''
+                msg = (f'Your comments have already been applied{f" in memo v{nv} ({when})" if nv else ""} — there is nothing '
+                       'open to revise. Add a new comment to revise again.')
+            else:
+                msg = 'There are no open comments on this memo yet — highlight a passage and press “Comment on this”, or add a general comment, then revise.'
+            return Response({'detail': msg, 'code': 'no_open_comments'}, status=400)
         if d.jobs.filter(status__in=[Status.QUEUED, Status.RUNNING]).exclude(mode__in=['qa', 'bench']).exists():
             return Response({'detail': 'An analysis is already running for this deal.'}, status=409)
         paused = usage.credit_guard()

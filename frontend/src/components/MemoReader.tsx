@@ -82,7 +82,12 @@ export default function MemoReader({ d, html, memoId, isLatest, frameRef }: Prop
   const { data } = useQuery({
     queryKey: ['comments', d.id],
     queryFn: async () => (await api.get<{ comments: MemoComment[] }>(`/deals/${d.id}/comments/`)).data.comments,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   })
+  // a revise / update run marks comments applied on the server — refresh them whenever the deal's latest run changes
+  const lastJob = `${d.jobs[0]?.id ?? ''}:${d.jobs[0]?.status ?? ''}`
+  useEffect(() => { void qc.invalidateQueries({ queryKey: ['comments', d.id] }) }, [lastJob, d.id, qc])
   const comments = useMemo(() => data ?? [], [data])
   const open = comments.filter(c => c.status === 'open')
   const applied = comments.filter(c => c.status === 'applied')
@@ -237,8 +242,13 @@ export default function MemoReader({ d, html, memoId, isLatest, frameRef }: Prop
             {bySection.length === 0 && (
               <div className="rv-empty">
                 <div className="rv-empty-ic">✎</div>
-                <b>No comments yet</b>
-                <span>Highlight any text in the memo and press “Comment on this”, or type or speak a general comment below. When you're done, revise the memo with just your comments.</span>
+                {applied.length > 0 && !showApplied ? <>
+                  <b>All {applied.length} comment{applied.length === 1 ? ' has' : 's have'} been applied</b>
+                  <span>They are worked into the latest memo — press <i>All</i> to see each one and how it was handled. Add a new comment to revise again.</span>
+                </> : <>
+                  <b>No comments yet</b>
+                  <span>Highlight any text in the memo and press “Comment on this”, or type or speak a general comment below. When you're done, revise the memo with just your comments.</span>
+                </>}
               </div>
             )}
             {bySection.map(([sec, list]) => (
@@ -326,6 +336,7 @@ function ReviseDialog({ d, count, onClose }: { d: DealDetail; count: number; onC
     } catch (e) {
       const r = (e as { response?: { data?: { code?: string; detail?: string } } }).response?.data
       if (r?.code === 'credit_paused' && window.confirm(`${r.detail}\n\nRun anyway?`)) { setBusy(false); return go(true) }
+      if (r?.code === 'no_open_comments') void qc.invalidateQueries({ queryKey: ['comments', d.id] })
       setErr(errorText(e))
     }
     setBusy(false)

@@ -38,7 +38,10 @@ export default function DealPage({ id, tab }: { id: string; tab: string }) {
   const running = d?.status === 'queued' || d?.status === 'running'
   const prevRunning = useRef(running)
   useEffect(() => {
-    if (prevRunning.current && !running) { void qc.invalidateQueries({ queryKey: ['memo', id] }); void qc.invalidateQueries({ queryKey: ['deals'] }) }
+    if (prevRunning.current && !running) {
+      void qc.invalidateQueries({ queryKey: ['memo', id] }); void qc.invalidateQueries({ queryKey: ['deals'] })
+      void qc.invalidateQueries({ queryKey: ['comments', id] })
+    }
     prevRunning.current = running
   }, [running, id, qc])
 
@@ -162,7 +165,7 @@ function RunFiles({ d, onDone }: { d: DealDetail; onDone: () => void }) {
         {bad.length > 0 ? ' Remove an unreadable file with ✕ (or wait: the run stops before research and lets you re-upload or run without it).' : ''}</div>
       {live.map(f => (
         <div key={f.id} className={`rf-row${f.status === 'error' || f.status === 'partial' ? ' bad' : ''}`}>
-          <span className="rf-name" title={f.name}>{f.name}</span>
+          <span className="rf-name" title={f.name}>{f.name}{sameAs(f) && <span className="rf-same">identical to {sameAs(f)} — read once</span>}</span>
           {state(f)}
           {d.can_edit && <button className="x" title={`Remove ${f.name}`} aria-label={`Remove ${f.name}`} disabled={busy === f.id} onClick={() => void remove(f)}>{busy === f.id ? '…' : '✕'}</button>}
           {(f.status === 'error' || f.status === 'partial') && f.error && <div className="rf-why">{f.error.slice(0, 300)}</div>}
@@ -220,6 +223,8 @@ function RunNotice({ job, canEdit, onRestart, onRerun }: { job: Job; canEdit: bo
     </div>
   )
 }
+
+const sameAs = (f: DealFile) => ((f.readability as { same_as?: string[] } | null)?.same_as ?? []).join(', ')
 
 function Progress({ job, canEdit, onRestart, onRerun }: { job: Job; canEdit: boolean; onRestart: () => Promise<void>; onRerun: () => void }) {
   const STEPS = job.mode === 'revise' ? REVISE_STEPS : job.mode === 'update' ? UPDATE_STEPS : STAGE_STEPS
@@ -614,7 +619,7 @@ function FilesTab({ d, refetch }: { d: DealDetail; refetch: () => void }) {
             {d.files.map(f => (
               <Fragment key={f.id}>
                 <tr style={{ cursor: 'default' }}>
-                  <td><div className="co-name" style={{ fontWeight: 500 }}>{f.name}</div>
+                  <td><div className="co-name" style={{ fontWeight: 500 }}>{f.name}</div>{sameAs(f) && <span className="rf-same">identical to {sameAs(f)} — read once</span>}
                     {f.missing ? <div className="co-sub" style={{ color: 'var(--red)' }}>Stored copy missing — re-upload this file.</div>
                       : f.error && <div className="co-sub" style={{ color: 'var(--red)', maxWidth: 520 }}>{f.error.slice(0, 400)}</div>}
                     {rep[f.id] && <div className="co-sub" style={{ color: rep[f.id].startsWith('Failed') ? 'var(--red)' : 'var(--green)' }}>{rep[f.id]}</div>}</td>

@@ -1116,3 +1116,5 @@ html.lenis,html.lenis body{height:auto}
 .run-notice .rn-acts{display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:0 0 auto}
 .rn-inline{margin:0 0 10px}
 @media (max-width:700px){.run-notice{flex-wrap:wrap}.run-notice .rn-acts{flex-direction:row;width:100%;justify-content:flex-start}}
+
+.rf-same{display:block;font-size:11.5px;color:#7a8296;margin-top:2px}

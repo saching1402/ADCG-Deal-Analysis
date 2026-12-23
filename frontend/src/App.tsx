@@ -67,6 +67,7 @@ function Shell({ hash, email, logout }: { hash: string; email: string | null; lo
     return () => window.removeEventListener('adcg-open-prefs', open)
   }, [])
   useEffect(() => { if (hash === 'framework/house') { go('framework'); setPrefsOpen(true) } }, [hash])
+  useEffect(() => { if (!hash.startsWith('framework')) setPrefsOpen(false) }, [hash])   // never left covering another page
   return (
     <div className="app-shell">
       {prefsOpen && <HousePrefs onClose={() => setPrefsOpen(false)} />}
