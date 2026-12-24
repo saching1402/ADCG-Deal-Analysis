@@ -416,10 +416,11 @@ class DealSnapshot(APIView):
         sc, s = d.scorecard or {}, d.summary or {}
         secs = [{'name': x.get('name'), 'weight': x.get('weight'), 'score': (s.get('sections') or {}).get(x.get('name'), x.get('score'))}
                 for x in sc.get('sections') or [] if isinstance(x, dict)]
+        from .spider import axes, scaled
         spider = sc.get('spider')
         if not spider and secs:
-            from .spider import axes
             spider = axes(sc, s)
+        spider = scaled(spider or [], d)   # zoomed radius + pipeline medians, always current
         latest = d.memos.only('id').first()
         return Response({'overall': s.get('overall', d.adcg_score), 'band': s.get('band', d.band), 'sections': secs,
                          'spider': spider or [], 'returns': (d.returns or {}).get('cases', [])[:3],

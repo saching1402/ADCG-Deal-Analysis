@@ -1161,7 +1161,7 @@ def stage_revise(job: AnalysisJob, update: str = '') -> None:
         doc = RT.insert(doc, deal.returns)
     if deal.scorecard and (summary or not (deal.scorecard or {}).get('spider')):   # scores moved → fresh chart
         SP.refresh(job, deal)
-    doc = SP.insert(doc, (deal.scorecard or {}).get('spider') or [])
+    doc = SP.insert(doc, SP.scaled((deal.scorecard or {}).get('spider') or [], deal))
     doc = cv_language_guard(job, deal, doc, system)
     doc = MC.run(job, deal, doc, system)       # every revision / update is checked too
 

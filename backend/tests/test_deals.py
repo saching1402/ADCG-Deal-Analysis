@@ -1364,3 +1364,20 @@ def test_part_iii_always_gets_its_heading():
     assert any('no heading' in f['issue'] for f in found)
     again, f2 = MC.structural(out, sc, {'sections': {}})
     assert again == out and not f2          # stable: a fixed memo is left alone
+
+
+def test_spider_scale_separates_clustered_scores():
+    from apps.deals import spider as SP
+    ax = [{'name': n, 'label': n, 'value': v, 'note': ''} for n, v in
+          [('Sector Focus', 7.2), ('Sponsor Quality', 7.8), ('Business Quality', 7.0), ('Valuation & Leverage', 6.1), ('Alignment', 7.4)]]
+    out = SP.scale(ax, {'Sector Focus': 6.8, 'Sponsor Quality': 7.0, 'Business Quality': 6.9, 'Valuation & Leverage': 6.9, 'Alignment': 7.0}, 6)
+    r = {a['name']: a['r'] for a in out}
+    assert r['Sponsor Quality'] > 0.9 and r['Valuation & Leverage'] < 0.45          # 1.7 points apart now reads as a big gap
+    assert {a['name']: a['rank'] for a in out}['Valuation & Leverage'] == 'weakest'
+    assert {a['name']: a['rank'] for a in out}['Sponsor Quality'] == 'strongest'
+    assert {a['name']: a.get('vs_pipeline') for a in out}['Valuation & Leverage'] == 'below'
+    assert all('peer_r' in a for a in out) and out[0]['n_peers'] == 6
+    flat = SP.scale([{'name': str(i), 'label': str(i), 'value': 7.0, 'note': ''} for i in range(5)])
+    assert len({a['r'] for a in flat}) == 1 and all(a['rank'] == 'middle' for a in flat)   # equal scores stay honest
+    svg = SP.svg(out)
+    assert 'stroke-dasharray' in svg and '#b9473f' in svg and '7.8' not in svg

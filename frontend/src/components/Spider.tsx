@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 
 /** The deal at a glance — framework sections as a spider chart (shape only, no numbers) + one note per axis. */
-export interface Axis { name: string; label: string; value: number; note: string }
+export interface Axis { name: string; label: string; value: number; note: string; r?: number; peer_r?: number; rank?: 'strongest' | 'middle' | 'weakest'; vs_pipeline?: string; n_peers?: number }
 export interface Snapshot {
   overall: number | null; band: string; sections: { name: string; weight: number | null; score: number | null }[]
   spider: Axis[]; returns: { name: string; level?: string; gross_moic: number | null; gross_irr: number | null; net_moic_materials: number | null; net_irr_materials: number | null; adcg_net_moic?: number; adcg_net_irr?: number | null }[]
@@ -23,7 +23,8 @@ const wrap = (t: string, n: number) => {
   if (cur) out.push(cur)
   return out.slice(0, 3)
 }
-const dot = (v: number) => (v >= 6.5 ? '#2f8f5b' : v >= 5 ? '#c8952b' : '#b9473f')
+const RANK: Record<string, string> = { strongest: '#2f8f5b', middle: '#c8952b', weakest: '#b9473f' }
+const dot = (a: Axis) => RANK[a.rank || 'middle'] || '#c8952b'
 
 export function SpiderChart({ axes, size = 460, notes = true }: { axes: Axis[]; size?: number; notes?: boolean }) {
   const [hover, setHover] = useState<number | null>(null)
@@ -31,7 +32,9 @@ export function SpiderChart({ axes, size = 460, notes = true }: { axes: Axis[]; 
   const W = size + (notes ? 300 : 120), H = size, cx = W / 2, cy = H / 2 + 4, R = size * 0.33, n = axes.length
   const ang = (i: number) => -Math.PI / 2 + (2 * Math.PI * i) / n
   const pt = (i: number, r: number): [number, number] => [cx + r * Math.cos(ang(i)), cy + r * Math.sin(ang(i))]
-  const val = (a: Axis) => Math.max(0.04, Math.min(1, a.value / 10))
+  const val = (a: Axis) => (typeof a.r === 'number' ? a.r : Math.max(0.04, Math.min(1, a.value / 10)))
+  const hasPeer = axes.every(a => typeof a.peer_r === 'number')
+  const peer = hasPeer ? axes.map((a, i) => pt(i, R * (a.peer_r as number)).map(v => v.toFixed(1)).join(',')).join(' ') : ''
   const ring = (k: number) => axes.map((_, i) => pt(i, R * k).map(v => v.toFixed(1)).join(',')).join(' ')
   const shape = axes.map((a, i) => pt(i, R * val(a)).map(v => v.toFixed(1)).join(',')).join(' ')
   return (
@@ -41,6 +44,7 @@ export function SpiderChart({ axes, size = 460, notes = true }: { axes: Axis[]; 
       </defs>
       {[0.25, 0.5, 0.75, 1].map(k => <polygon key={k} points={ring(k)} fill={k === 1 ? '#faf7ef' : 'none'} stroke="#e2dccb" strokeWidth={k === 1 ? 1.2 : 0.8} />)}
       {axes.map((_, i) => { const [x, y] = pt(i, R); return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="#e2dccb" strokeWidth={0.8} /> })}
+      {hasPeer && <polygon points={peer} fill="none" stroke="#6b7894" strokeWidth={1.6} strokeDasharray="6 5" />}
       <polygon points={shape} fill="url(#sp-fill)" stroke="#9a7a2c" strokeWidth={2.2} strokeLinejoin="round" className="spider-shape" />
       {axes.map((a, i) => {
         const [x, y] = pt(i, R * val(a))
@@ -50,14 +54,27 @@ export function SpiderChart({ axes, size = 460, notes = true }: { axes: Axis[]; 
         const on = hover === i
         return (
           <g key={a.name} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} style={{ cursor: 'default' }}>
-            <circle cx={x} cy={y} r={on ? 7 : 5} fill={dot(a.value)} stroke="#fff" strokeWidth={1.5} />
-            <text x={lx} y={ly} textAnchor={anchor} className="spider-lbl">{a.label}</text>
+            <circle cx={x} cy={y} r={on ? 7 : 5} fill={dot(a)} stroke="#fff" strokeWidth={1.5} />
+            <text x={lx} y={ly} textAnchor={anchor} className="spider-lbl" style={a.rank && a.rank !== 'middle' ? { fill: dot(a) } : undefined}>{a.label}</text>
             {notes && wrap(a.note, 30).map((l, j) => <text key={j} x={lx} y={ly + 16 + j * 14} textAnchor={anchor} className="spider-note">{l}</text>)}
             {!notes && on && a.note && <title>{a.note}</title>}
+            {a.vs_pipeline && <title>{`${a.label}: ${a.rank === 'middle' ? 'middle of this deal' : a.rank + ' section of this deal'} · ${a.vs_pipeline} the typical pipeline deal`}</title>}
           </g>
         )
       })}
     </svg>
+  )
+}
+
+export function SpiderLegend({ axes }: { axes: Axis[] }) {
+  if (!axes || axes.length < 3) return null
+  const n = axes[0]?.n_peers || 0, peer = n > 0 && axes.every(a => typeof a.peer_r === 'number')
+  return (
+    <div className="spider-legend">
+      <span><i style={{ background: RANK.strongest }} />strongest</span><span><i style={{ background: RANK.middle }} />middle</span>
+      <span><i style={{ background: RANK.weakest }} />weakest section</span>
+      {peer && <span><b className="dash" />typical deal in our pipeline ({n})</span>}
+    </div>
   )
 }
 
@@ -69,7 +86,7 @@ export function GlanceCard({ id, memoKey, onOpen }: { id: string; memoKey: unkno
     <div className="glance">
       <div className="glance-chart">
         <div className="glance-h">The deal at a glance</div>
-        <SpiderChart axes={data.spider} size={330} />
+        <SpiderChart axes={data.spider} size={330} /><SpiderLegend axes={data.spider} />
         <div className="glance-legend"><i style={{ background: '#2f8f5b' }} />strength <i style={{ background: '#c8952b' }} />neutral <i style={{ background: '#b9473f' }} />weakness · further out = stronger</div>
       </div>
       <div className="glance-side">
@@ -99,9 +116,9 @@ export function SnapshotPanel({ id, name, memoKey, onClose }: { id: string; name
             <div className="snap-big"><span>ADCG score</span><b>{data.overall?.toFixed(2) ?? '—'}</b><i>{data.band}</i></div>
             <div className="snap-bars">{data.sections.map(s => (
               <div key={s.name} className="snap-bar"><span>{s.name}{s.weight != null ? <em> · {s.weight}%</em> : null}</span>
-                <div><i style={{ width: `${Math.max(2, (s.score ?? 0) * 10)}%`, background: dot(s.score ?? 0) }} /></div><b>{s.score?.toFixed(1) ?? '—'}</b></div>))}</div>
+                <div><i style={{ width: `${Math.max(2, (s.score ?? 0) * 10)}%`, background: dot(data.spider.find(a => a.name === s.name) || { name: '', label: '', value: 0, note: '' }) }} /></div><b>{s.score?.toFixed(1) ?? '—'}</b></div>))}</div>
           </div>
-          {data.spider.length >= 3 && <div className="snap-sec"><SpiderChart axes={data.spider} size={360} /></div>}
+          {data.spider.length >= 3 && <div className="snap-sec"><SpiderChart axes={data.spider} size={360} /><SpiderLegend axes={data.spider} /></div>}
           {data.returns.length > 0 && <div className="snap-sec"><div className="glance-k">Returns{data.adcg_terms ? ' — net to ADCG on its terms' : ''}</div>
             <table className="wc-t snap-t"><tbody>{data.returns.map(r => (
               <tr key={r.name}><td><b>{r.name}</b></td><td className="muted">gross {x(r.gross_moic)} / {p(r.gross_irr)}</td>

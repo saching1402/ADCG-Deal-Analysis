@@ -293,8 +293,8 @@ RETURNS: ADCG IS THE CO-INVESTOR — RETURNS_TASK marks each case `level` deal |
 ADCG's fees to `deal`-level gross only (co-investor cases shown "as the materials show it"); the deal-level case leads.
 SPIDER CHART (deal lead, 23-Dec-26): `spider.py` — `axes(scorecard, summary)` (exact section scores, fallback note = most
 telling rationale), `refresh(job, deal)` (Haiku label `spider`: ≤12-word comparative note per axis) → `scorecard.spider`;
-`svg` (shape only, no numbers, coloured dots) + `insert` (`<!--spider-->` figure just before "II · Investment Pros and
-Cons") in stage_memo and stage_revise (refreshed when scores move). Migration 0036 backfilled axes. `GET <id>/snapshot/`
+`svg` (shape only, no numbers) + `insert` (`<!--spider-->` figure just before "II · Investment Pros and
+Cons") in stage_memo and stage_revise (refreshed when scores move). Migration 0036 backfilled axes. ZOOMED SCALE (deal lead, 25-Dec-26 — every spider looked like a regular polygon: section scores cluster at 6–8 on a 0–10 radius): `spider.scale` maps the deal's own range (+ pipeline medians) onto the radius (span ≥ `MIN_SPAN` 2 points, anchored so the strongest section touches the outer ring; equal scores stay equal), marks each axis `rank` strongest / middle / weakest (dot + label colour) and `vs_pipeline` above / in line / below the median of the other deals on the same framework (`spider.peers`, ≥3 deals; dashed ring + legend); `scaled(ax, deal)` at read time (snapshot view, memo insert); the notes task gets rank + vs_pipeline so the strongest and weakest axes read differently. Migration 0040 redrew the chart in every latest memo in place. `GET <id>/snapshot/`
 (`views.DealSnapshot` + `pros_cons(memo_html)`: pros / cons = the two lists in Part II, risks = `.risk-list` or Key-risks
 paragraphs) → UI `components/Spider.tsx`: `GlanceCard` on the deal page above the tabs (spider + top 3 pros / cons) and
 `SnapshotPanel` slide-out (score, section bars with weights, spider, net returns, every pro / con / key risk) from the
