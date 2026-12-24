@@ -281,7 +281,11 @@ scorecard; else the longest), strips the `[SCORECARD …]` placeholder, re-place
 `.sc-head` panel (right under the III banner) and rebuilds the house order with III.k = framework position and the
 summary III.(n+1). `engine.apply_sections` now splits a revised block that holds several sections, never writes the
 placeholder or the app's scorecard / summary back, matches Part III by section name, and drops a section the memo
-doesn't have. Migration 0038 repaired every deal's latest memo (new version, mode `repair`, only when something changed).
+doesn't have. Migration 0038 repaired every deal's latest memo (new version, mode `repair`, only when something changed). PART III
+HEADING (deal lead, 24-Dec-26): Part III is named like II and IV — `canonical` always emits `<h2 class="part">III · ADCG
+<framework> Deal Scoring</h2>` (title from the memo's own banner / heading, else `memo_check.part3_title` from the framework
+sections) followed by the `.sc-head` panel, before III.1; the old `part-h` III banner is dropped; prompts + blueprint ask for
+the h2; stage_memo puts the panel under either form. Migration 0039 re-ran the repair on every latest memo.
 RULES (deal lead, 23-Dec-26, `prompts.framework`): `SPONSOR_EXPERIENCE_RULE` (all tracks — adjacent businesses with the same
 economics count, unrelated ones don't) and `GOVERNANCE_RULE` (non-fund — ADCG is a ~1–3% co-investor; its own lack of
 rights is never a risk / con / score reason; judge the LEAD's rights; a minority lead with weak rights is a concern).

@@ -1338,14 +1338,29 @@ def test_memo_canonical_order_fixes_the_smart_v6_layout():
     assert heads == ['1 · deal overview', '2 · company overview', '3 · industry primer and independent market assessment',
                      '4 · business model, value chain, competitive landscape and exitability', '5 · value creation plan',
                      '6 · financials and business plan', '7 · valuation analysis', '8 · returns analysis and independent sensitivities',
-                     'ii · investment pros and cons', 'iii.1 · sector focus', 'iii.2 · sponsor quality', 'iii.3 · business quality',
+                     'ii · investment pros and cons', 'iii · adcg buyout deal scoring', 'iii.1 · sector focus', 'iii.2 · sponsor quality', 'iii.3 · business quality',
                      'iii.4 · valuation & leverage', 'iii.5 · alignment', 'iii.6 · deal-specific factors',
                      'iii.7 · framework scoring summary', 'iv · recommendation and next steps', 'a.1 · sources and references',
                      'a.2 · definitions and methodology', 'deal lead review — comments applied'], heads
     assert '[SCORECARD' not in out and out.count('class="scorecard"') == 1 and out.count('<!--spider-->') == 1
     assert 'full factor table' in out and out.count('class="sc-head"') == 1
-    assert out.index('<span>III</span>') < out.index('class="sc-head"') < out.index('III.1 · Sector Focus')
-    assert out.index('<span>A</span>') < out.index('A.1 ·') and out.index('7 · Valuation') < out.index('<span>III</span>')
+    assert out.index('<h2 class="part">III · ADCG Buyout Deal Scoring</h2>') < out.index('class="sc-head"') < out.index('III.1 · Sector Focus')
+    assert '<span>III</span>' not in out
+    assert out.index('<span>A</span>') < out.index('A.1 ·') and out.index('II · Investment') < out.index('III · ADCG')
     # a revision block holding several sections is split, never pasted into one slot
     new, done = engine.apply_sections(out, ['<h2>1 · Deal Overview</h2><p>new 1</p><h2>8 · Returns Analysis and Independent Sensitivities</h2><p>new 8</p>'])
     assert len(done) == 2 and new.count('8 · Returns Analysis') == 1 and new.index('new 1') < new.index('2 · Company Overview') < new.index('new 8')
+
+
+def test_part_iii_always_gets_its_heading():
+    """Part III is named like II and IV (deal lead, 24-Dec-26): 'III · ADCG <framework> Deal Scoring', then III.1 …"""
+    from apps.deals import memo_check as MC
+    sc = {'sections': [{'name': n, 'weight': 20} for n in ['Theme', 'Valuation & Evolution', 'Investor Syndicate', 'Company & Management', 'Competition']]}
+    doc = ('<div class="wrap"><header>t</header><h2>1 · Deal Overview</h2><p>a</p><h2 class="part">II · Investment Pros and Cons</h2><p>b</p>'
+           '<h2>III.1 · Theme</h2><p>c</p><h2>III.6 · Framework Scoring Summary</h2><section class="scorecard">x</section>'
+           '<h2 class="part">IV · Recommendation and Next Steps</h2><p>d</p><footer>f</footer></div>')
+    out, found = MC.structural(doc, sc, {'sections': {}})
+    assert '<h2 class="part">III · ADCG Venture Growth Deal Scoring</h2><h2>III.1 · Theme</h2>' in out
+    assert any('no heading' in f['issue'] for f in found)
+    again, f2 = MC.structural(out, sc, {'sections': {}})
+    assert again == out and not f2          # stable: a fixed memo is left alone

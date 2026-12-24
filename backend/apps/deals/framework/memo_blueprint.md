@@ -63,7 +63,7 @@ A document / page reference (e.g. "SIM p.7", "Model · P&L tab") goes INSIDE the
 - Sources & uses (replicated from the materials, shown visually):
   `<div class="su"><div class="su-col"><div class="su-h">Sources</div><div class="su-row"><span>Senior term loan</span><b>$300m</b><em>48%</em></div>…<div class="su-row tot"><span>Total</span><b>$625m</b></div></div><div class="su-col">…Uses…</div></div>`
   plus, where it helps, a single stacked SVG bar of the capital structure (debt vs equity) with the leverage multiple.
-- Part banner: `<div class="part-h"><span>III</span>ADCG CV Deal Scoring</div>`; II / IV headings `<h2 class="part">`.
+- Part headings: II, III and IV are `<h2 class="part">` — e.g. `<h2 class="part">III · ADCG CV Deal Scoring</h2>` — so every part is named before its sub-sections (III.1 …).
 - History + plan table: `<table class="bp">` with plan columns `<th class="plan">` / `<td class="plan">`.
 - Our own view: `<div class="indep"><b>ADCG independent review</b> …</div>` (assumptions, our case, sensitivities).
 - Key-facts grid for the transaction: `<div class="kf"><div><span>Enterprise value</span><b>$531m</b><em>12.7× LTM adj. EBITDA</em></div>…</div>`
@@ -71,8 +71,8 @@ A document / page reference (e.g. "SIM p.7", "Model · P&L tab") goes INSIDE the
   caveats `.caveat`, TL;DR `.tldr` — as in the CSS cheatsheet.
 
 ## The memo structure (deal lead, 18-Nov-26 — the same for all three frameworks)
-Headings exactly as below. Part banners are `<div class="part-h"><span>I</span>Summary and Analysis</div>` (I, III and
-Appendix); every numbered section is an `<h2>`; II and IV are `<h2 class="part">…</h2>`. Section III's title and its
+Headings exactly as below. Part banners are `<div class="part-h"><span>I</span>Summary and Analysis</div>` (I and
+Appendix); every numbered section is an `<h2>`; II, III and IV are `<h2 class="part">…</h2>` (III · ADCG <framework> Deal Scoring, then III.1 …). Section III's title and its
 sub-sections follow the framework the deal is scored on (ADCG Buyout · ADCG CV · ADCG Venture Growth).
 
 ```

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from html import escape as html_escape
 
 log = logging.getLogger('apps.deals')
 
@@ -79,6 +80,8 @@ def _classify(head: str, names: list[str]):
         return ('Z', 1)
     if low.startswith('updates from new materials'):
         return ('Z', 2)
+    if re.match(r'^III\s*·', h):
+        return ('IIIH', 0)
     m = re.match(r'^III\.(\d+)\s*·\s*(.*)$', h, re.I)
     if m:
         if 'framework scoring summary' in low:
@@ -98,7 +101,20 @@ def _classify(head: str, names: list[str]):
     return None
 
 
-PART_ORDER = {'I': 1, 'II': 2, 'III': 3, 'SUM': 4, 'IV': 5, 'A': 6, 'Z': 7}
+PART_ORDER = {'I': 1, 'II': 2, 'IIIH': 2.5, 'III': 3, 'SUM': 4, 'IV': 5, 'A': 6, 'Z': 7}
+
+
+def part3_title(names: list[str], banner: str = '', head: str = '') -> str:
+    """'ADCG Buyout Deal Scoring' etc. — from the memo's own banner / heading, else from the framework's sections."""
+    import html as _h
+    for t in (head, re.sub(r'<span>III</span>', '', banner)):
+        t = re.sub(r'^\s*III\s*·\s*', '', _h.unescape(re.sub(r'<[^>]+>', '', t or ''))).strip()
+        if t:
+            return t
+    from .prompts import scoring_title
+    n = set(names)
+    track = 'vg' if 'Theme' in n else 'fund' if 'Track Record' in n else 'cv' if 'Trophy Asset' in n else 'buyout'
+    return scoring_title(track)
 
 
 def canonical(doc: str, scorecard: dict, summary: dict) -> tuple[str, list[dict]]:
@@ -179,8 +195,11 @@ def canonical(doc: str, scorecard: dict, summary: dict) -> tuple[str, list[dict]
         if k[0] == 'I' and 'I' not in placed:
             out.append(banners.get('I', ''))
             placed.add('I')
+        if k[0] == 'IIIH':          # rebuilt below as a proper Part III heading
+            continue
         if k[0] in ('III', 'SUM') and 'III' not in placed:
-            out.append(banners.get('III', '') + panel)
+            title = part3_title(names, banners.get('III', ''), best.get(('IIIH', 0), ('', ''))[0])
+            out.append(f'<h2 class="part">III · {html_escape(title)}</h2>' + panel)
             placed.add('III')
         if k[0] == 'A' and 'A' not in placed:
             out.append(banners.get('A', ''))
@@ -192,6 +211,8 @@ def canonical(doc: str, scorecard: dict, summary: dict) -> tuple[str, list[dict]
         out.append(b)
     if 'III' not in placed and panel:
         out.append(panel)
+    if 'III' in placed and not banners.get('III') and ('IIIH', 0) not in best:
+        found.append({'section': 'Part III', 'issue': 'Part III had no heading — added', 'fixed': True, 'by': 'app'})
     return doc[:bs] + ''.join(out) + doc[be:], found
 
 

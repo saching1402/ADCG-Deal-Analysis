@@ -668,7 +668,7 @@ def memo_tasks(track: str, sections: list[str]) -> list[tuple[str, str]]:
         ('Writing memo — pros & cons, key risks, framework scoring',
          f"""Stage 7c — WRITE THE MEMO, PART 3 of 4, consistent with Parts 1–2 below and the computed scores.
 {PROS_CONS}
-  Then the part banner <div class="part-h"><span>III</span>{scoring_title(track)}</div> and one sub-section per
+  Then the Part III heading <h2 class="part">III · {scoring_title(track)}</h2> and one sub-section per
   framework section, in this order:
 {sub}
   The app puts the score panel (total score, band, GP tier) right under the banner — do not repeat it. The
@@ -1089,7 +1089,7 @@ def fund_memo_tasks(sections: list[str]) -> list[tuple[str, str]]:
   names), "Why it matters:", conviction / severity. Then <h3>Net assessment</h3>. Then <h3>Key risks</h3>: a two-sentence
   bottom line and <ol class="risk-list"> of 6–10 numbered paragraphs led by the risk area in bold (key person, attribution,
   size step-up, outlier dependence, DPI, concentration, ODD, litigation, terms…). No risk score.
-  Then the banner <div class="part-h"><span>III</span>ADCG Fund Manager Evaluation Scoring</div> and one sub-section per
+  Then the Part III heading <h2 class="part">III · ADCG Fund Manager Evaluation Scoring</h2> and one sub-section per
   framework section, in order:
 {sub}
   Each: the section score and weight exactly as computed, a compact table Criterion · Score · Why, and what would move

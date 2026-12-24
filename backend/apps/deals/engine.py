@@ -831,7 +831,7 @@ def stage_memo(job: AnalysisJob, files, summary: dict, frag: str) -> None:
         parts.append(fenced(ask(job, model=job.model, system=system, label=f'memo part {n}', max_tokens=24000,
                                 content=base + [{'type': 'text', 'text': prev + task + '\n\n' + rules}]), 'html'))
     head = score_header(deal.scorecard, summary, track)
-    p3, n = re.subn(r'(<div class="part-h"><span>III</span>.*?</div>)', lambda m: m.group(1) + head, parts[2], count=1, flags=re.S)
+    p3, n = re.subn(r'(<h2 class="part">\s*III\s*·.*?</h2>|<div class="part-h"><span>III</span>.*?</div>)', lambda m: m.group(1) + head, parts[2], count=1, flags=re.S)
     if not n:   # no banner — put the score panel before the first Part III sub-section
         p3, n = re.subn(r'(<h2[^>]*>\s*III\.1 ·)', lambda m: head + m.group(1), parts[2], count=1)
     parts[2] = p3 if n else parts[2] + head
